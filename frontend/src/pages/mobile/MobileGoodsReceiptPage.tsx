@@ -5,6 +5,7 @@ import inventoryService from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
 import { useScanMode } from '../../hooks/useScanMode';
 import { useScreenColumns } from '../../hooks/useScreenColumns';
+import { headingText } from '../../config/columnSettings';
 import { GOODS_RECEIPT_MOBILE_COLUMNS, GOODS_RECEIPT_MOBILE_DATA_TYPE } from '../../config/mobileColumns';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import { useStockPurposes } from '../../hooks/useStockPurposes';
@@ -245,7 +246,10 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
 
   const columns = useScreenColumns(GOODS_RECEIPT_MOBILE_DATA_TYPE, GOODS_RECEIPT_MOBILE_COLUMNS);
   const dateColumn = columns.find(c => c.name === 'expected_arrival');
+  // 予定日(右上)以外の先頭の項目を、左上の見出しにする
+  const [headingColumn, ...bodyColumns] = columns.filter(c => c.name !== 'expected_arrival');
   const fieldValue = (order: PurchaseOrderRow, name: string): string => {
+    if (name === 'product_name') return String(order.product_name || order.item || 'N/A');
     if (name === 'remaining_quantity') return `${remainingOf(order)} / ${order.quantity}`;
     if (name === 'purpose') return String(order.purpose || '汎用');
     return String((order as unknown as Record<string, CellValue>)[name] || 'N/A');
@@ -261,10 +265,10 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
         {purchaseOrders.map(order => (
           <div key={order.id} className="list-group-item list-group-item-action">
             <div className="d-flex w-100 justify-content-between">
-              <h5 className="mb-1">{order.product_name || order.item}</h5>
-              {dateColumn && <small>{dateColumn.title}: {formatDate(order.expected_arrival)}</small>}
+              {headingColumn && <h5 className="mb-1">{headingText(headingColumn, fieldValue(order, headingColumn.name))}</h5>}
+              {dateColumn && <small className="ms-auto">{dateColumn.title}: {formatDate(order.expected_arrival)}</small>}
             </div>
-            {columns.filter(c => c.name !== 'expected_arrival').map(c => (
+            {bodyColumns.map(c => (
               <p key={c.name} className="mb-1">{c.title}: {fieldValue(order, c.name)}</p>
             ))}
             <button

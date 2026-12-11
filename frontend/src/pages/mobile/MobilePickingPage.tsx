@@ -6,8 +6,8 @@ import type { MaterialAllocation } from '../../types/production';
 import pickingSearchFieldsService, { DEFAULT_PICKING_SEARCH_FIELDS } from '../../services/pickingSearchFieldsService';
 import type { PickingSearchField } from '../../services/pickingSearchFieldsService';
 import inventoryService from '../../services/inventoryService';
-import { PICKING_MOBILE_COLUMNS, PICKING_MOBILE_DATA_TYPE } from '../../config/pickingColumns';
-import { applyColumnSettings } from '../../config/columnSettings';
+import { PICKING_MOBILE_COLUMNS, PICKING_MOBILE_HEADING_FIELDS, PICKING_MOBILE_DATA_TYPE } from '../../config/pickingColumns';
+import { applyColumnSettings, headingText } from '../../config/columnSettings';
 import type { PickingColumn } from '../../config/pickingColumns';
 import { errorMessage } from './mobileTypes';
 import './MobileLocationTransferPage.css'; // スタイルを再利用
@@ -55,13 +55,26 @@ const MobilePickingPage = () => {
     // 明細の項目の表示/非表示・並び順・表示名は、ページ項目表示設定(picking_mobile)で変更できる。
     // 設定が無い(取得できない)場合は既定の項目をすべて表示する。
     const [columns, setColumns] = useState<(PickingColumn & { title: string })[]>(
-        PICKING_MOBILE_COLUMNS.map(c => ({ ...c, title: c.label }))
+        applyColumnSettings(PICKING_MOBILE_COLUMNS, [])
     );
     useEffect(() => {
         inventoryService.getDisplaySettings(PICKING_MOBILE_DATA_TYPE)
             .then(settings => setColumns(applyColumnSettings(PICKING_MOBILE_COLUMNS, settings)))
             .catch(() => { /* 設定を取得できなくても既定の項目で表示する */ });
     }, []);
+    const headingColumns = columns.filter(c => PICKING_MOBILE_HEADING_FIELDS.includes(c.name));
+    const detailColumns = columns.filter(c => !PICKING_MOBILE_HEADING_FIELDS.includes(c.name));
+    const headingValue = (g: PlanGroup, name: string): string => {
+        switch (name) {
+            case 'header_product': return `${g.productCode} ${g.productName}`;
+            case 'header_product_code': return g.productCode;
+            case 'header_product_name': return g.productName;
+            default: {
+                const lines = g.lines.filter(Boolean);
+                return `${g.planName}${lines.length ? ` / ライン: ${lines.join('、')}` : ''}`;
+            }
+        }
+    };
     const isRightColumn = (name: string) => name === 'allocated_quantity' || name === 'status';
 
     const renderField = (a: MaterialAllocation, col: PickingColumn & { title: string }) => {
@@ -231,19 +244,19 @@ const MobilePickingPage = () => {
                     <Card key={g.key} className="mb-3">
                         <Card.Header>
                             <div className="d-flex justify-content-between align-items-center">
-                                <h5 className="mb-0">{g.productCode} {g.productName}</h5>
-                                <Badge bg="info" text="dark">未 {g.allocatedCount}</Badge>
+                                {headingColumns[0] && <h5 className="mb-0">{headingText(headingColumns[0], headingValue(g, headingColumns[0].name))}</h5>}
+                                <Badge bg="info" text="dark" className="ms-auto">未 {g.allocatedCount}</Badge>
                             </div>
-                            <small className="text-muted">
-                                {g.planName}{g.lines.some(Boolean) ? ` / ライン: ${g.lines.filter(Boolean).join('、')}` : ''}
-                            </small>
+                            {headingColumns.slice(1).map(c => (
+                                <small key={c.name} className="d-block text-muted">{headingText(c, headingValue(g, c.name))}</small>
+                            ))}
                         </Card.Header>
                         <Card.Body className="p-2">
                             {g.shown.map((a) => (
                                 <div key={a.id} className="border rounded p-2 mb-2">
                                     <div className="d-flex justify-content-between align-items-start">
-                                        <div>{columns.filter(c => !isRightColumn(c.name)).map(c => renderField(a, c))}</div>
-                                        <div className="text-end">{columns.filter(c => isRightColumn(c.name)).map(c => renderField(a, c))}</div>
+                                        <div>{detailColumns.filter(c => !isRightColumn(c.name)).map(c => renderField(a, c))}</div>
+                                        <div className="text-end">{detailColumns.filter(c => isRightColumn(c.name)).map(c => renderField(a, c))}</div>
                                     </div>
                                     {a.status === 'ALLOCATED' && (
                                         <Button

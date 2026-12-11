@@ -25,7 +25,16 @@ export const PICKING_PC_COLUMNS: PickingColumn[] = [
 // 列名・説明の「部品」「ピッキング」「出庫」を、用語設定の呼び方に置き換える
 registerTermTarget(PICKING_PC_COLUMNS);
 
+/** モバイルのカードの見出しに使う項目。表示ONのうち並び順が一番上のものが左上の見出しになり、残りはその下に出す */
+export const PICKING_MOBILE_HEADING_FIELDS = ['header_product', 'header_product_code', 'header_product_name', 'header_plan'];
+
+const HEADING_HELP = 'カードの見出し用の項目です。見出し用の項目のうち並び順が一番上のものを左上に表示します。';
+
 export const PICKING_MOBILE_COLUMNS: PickingColumn[] = [
+    { name: 'header_product', label: '完成品コード・品名', help: HEADING_HELP, plainHeading: true },
+    { name: 'header_product_code', label: '完成品コード', help: HEADING_HELP, plainHeading: true, defaultHidden: true },
+    { name: 'header_product_name', label: '完成品名', help: HEADING_HELP, plainHeading: true, defaultHidden: true },
+    { name: 'header_plan', label: '計画名・ライン', help: HEADING_HELP, plainHeading: true },
     { name: 'material_code', label: '部品コード', help: '追加ピッキングの印も一緒に表示されます。' },
     { name: 'material_name', label: '部品名', help: '' },
     { name: 'purpose', label: '用途', help: '使う在庫の用途です(空欄は汎用)。' },

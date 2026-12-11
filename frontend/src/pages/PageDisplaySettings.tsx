@@ -122,11 +122,6 @@ const DATA_TYPE_MAP: Record<string, DataTypeConfig> = {
         save: [PICKING_PC_DATA_TYPE],
         virtualFields: PICKING_PC_COLUMNS.map(c => ({ name: c.name, verbose_name: c.label, help_text: c.help })),
     },
-    [PICKING_MOBILE_DATA_TYPE]: {
-        fetch: [PICKING_MOBILE_DATA_TYPE],
-        save: [PICKING_MOBILE_DATA_TYPE],
-        virtualFields: PICKING_MOBILE_COLUMNS.map(c => ({ name: c.name, verbose_name: c.label, help_text: c.help })),
-    },
 };
 
 const screenConfig = (type: string, columns: ScreenColumn[]): DataTypeConfig => ({
@@ -135,6 +130,7 @@ const screenConfig = (type: string, columns: ScreenColumn[]): DataTypeConfig => 
     virtualFields: columns.map(c => ({ name: c.name, verbose_name: c.label, help_text: c.help, defaultHidden: c.defaultHidden })),
 });
 Object.assign(DATA_TYPE_MAP, {
+    [PICKING_MOBILE_DATA_TYPE]: screenConfig(PICKING_MOBILE_DATA_TYPE, PICKING_MOBILE_COLUMNS),
     [GOODS_RECEIPT_MOBILE_DATA_TYPE]: screenConfig(GOODS_RECEIPT_MOBILE_DATA_TYPE, GOODS_RECEIPT_MOBILE_COLUMNS),
     [GOODS_ISSUE_MOBILE_DATA_TYPE]: screenConfig(GOODS_ISSUE_MOBILE_DATA_TYPE, GOODS_ISSUE_MOBILE_COLUMNS),
     [LOCATION_TRANSFER_MOBILE_DATA_TYPE]: screenConfig(LOCATION_TRANSFER_MOBILE_DATA_TYPE, LOCATION_TRANSFER_MOBILE_COLUMNS),

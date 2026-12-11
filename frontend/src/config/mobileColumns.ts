@@ -1,6 +1,7 @@
 /**
  * モバイルの入庫処理・完成品出庫・棚番移動の画面で、一覧カードに出す項目の定義。
- * 表示/非表示・並び順・表示名はページ項目表示設定で変更できる。見出しと操作ボタンは設定に関わらず表示する。
+ * 表示/非表示・並び順・表示名はページ項目表示設定で変更できる。操作ボタンは設定に関わらず表示する。
+ * 入庫処理のカードは、右上の予定日を除いて並び順が一番上の項目を左上の見出しにする。
  */
 import { registerTermTarget } from '../utils/terms';
 import type { ScreenColumn } from './columnSettings';
@@ -10,10 +11,11 @@ export const GOODS_ISSUE_MOBILE_DATA_TYPE = 'goods_issue_mobile';
 export const LOCATION_TRANSFER_MOBILE_DATA_TYPE = 'location_transfer_mobile';
 
 export const GOODS_RECEIPT_MOBILE_COLUMNS: ScreenColumn[] = [
+    { name: 'product_name', label: '品名', help: '表示する項目のうち並び順が一番上のもの(予定日を除く)を、カードの左上に見出しとして表示します。', plainHeading: true },
     { name: 'expected_arrival', label: '予定日', help: 'カードの右上に表示します。' },
-    { name: 'order_number', label: '発注番号', help: '' },
+    { name: 'order_number', label: '発注番号', help: '', plainHeading: true },
     { name: 'remaining_quantity', label: '残数量', help: '残数量 / 発注数量の形で表示します。' },
-    { name: 'part_number', label: '品番', help: '', defaultHidden: true },
+    { name: 'part_number', label: '品番', help: '', defaultHidden: true, plainHeading: true },
     { name: 'supplier', label: '仕入先', help: '仕入先番号です。', defaultHidden: true },
     { name: 'shipment_number', label: '便番号', help: '', defaultHidden: true },
     { name: 'warehouse', label: '入庫倉庫', help: '', defaultHidden: true },

@@ -6,7 +6,13 @@ export interface ScreenColumn {
     align?: 'end';
     /** 設定で表示ONにするまで出さない項目 */
     defaultHidden?: boolean;
+    /** カードの見出しにするとき、項目名を付けず値だけを出す */
+    plainHeading?: boolean;
 }
+
+/** カードの見出しの文言。表示名を変えた場合と、値だけでは何か分からない項目には項目名を付ける */
+export const headingText = (column: ScreenColumn & { title: string }, value: string): string =>
+    column.plainHeading && column.title === column.label ? value : `${column.title}: ${value}`;
 
 interface DisplaySettingLike {
     model_field_name: string;
