@@ -38,7 +38,7 @@ const QrScannerOverlay = ({ videoRef, onClose, mode, onModeChange, title = `${TA
       <span className="qrscan__line" />
     </div>
 
-    <p className="qrscan__hint">{TARGET_NAMES[mode]}を枠の中に収めてください</p>
+    <p className="qrscan__hint">{TARGET_NAMES[mode]}を枠いっぱいに大きく写してください</p>
 
     <div className="qrscan__modes" role="group" aria-label="読み取り対象">
       {(Object.keys(SCAN_MODE_LABELS) as ScanMode[]).map(m => (

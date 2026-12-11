@@ -1,5 +1,7 @@
 .qrscan {
-  --qrscan-width: min(70vw, 320px);
+  /* 枠が小さいとコードを離して構えがちになり読み取りにくいため、画面いっぱい近くまで広げる。
+     横向きなど高さが足りない画面では、案内文と切り替えボタンが収まるよう高さで抑える */
+  --qrscan-width: min(90vw, 56vh, 480px);
   --qrscan-height: var(--qrscan-width);
   --qrscan-accent: #4ade80;
   position: fixed;
@@ -107,8 +109,8 @@
 
 /* バーコードは横長の枠にする */
 .qrscan--barcode {
-  --qrscan-width: min(86vw, 420px);
-  --qrscan-height: 160px;
+  --qrscan-width: min(94vw, 480px);
+  --qrscan-height: min(220px, 40vh);
 }
 
 /* 読み取り対象の切り替え */
