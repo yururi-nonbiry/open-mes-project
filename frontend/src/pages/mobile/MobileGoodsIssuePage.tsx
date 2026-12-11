@@ -5,6 +5,7 @@ import authFetch, { handleError } from '../../utils/api';
 import { useWorkCenters } from '../../hooks/useWorkCenters';
 import inventoryService, { SalesOrder, validateIssueQuantity } from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
+import { useScanMode } from '../../hooks/useScanMode';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import CameraIcon from '../../components/common/CameraIcon';
 import './MobileLocationTransferPage.css'; // スタイルを再利用
@@ -92,7 +93,9 @@ const MobileGoodsIssuePageContent = ({ dateDefaults }: { dateDefaults: ScheduleD
         setCameraState({ isOpen: false, targetSetter: null });
     }, []);
 
+    const [scanMode, setScanMode] = useScanMode();
     useQrScanner({
+      mode: scanMode,
       isOpen: cameraState.isOpen,
       videoRef,
       onResult: (text) => {
@@ -455,7 +458,7 @@ const MobileGoodsIssuePageContent = ({ dateDefaults }: { dateDefaults: ScheduleD
 
         {/* Camera View */}
         {cameraState.isOpen && (
-        <QrScannerOverlay videoRef={videoRef} onClose={stopCameraScan} />
+        <QrScannerOverlay videoRef={videoRef} onClose={stopCameraScan} mode={scanMode} onModeChange={setScanMode} />
       )}
     </Container>
   );

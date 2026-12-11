@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { BrowserMultiFormatReader, DecodeHintType, NotFoundException } from '@zxing/library';
+import { BarcodeFormat, BrowserMultiFormatReader, DecodeHintType, NotFoundException } from '@zxing/library';
+import { wasmFormatsFor, type ScanMode } from '../utils/scanMode';
 
 // WASM 版の BarcodeDetector 互換 API(barcode-detector)を扱うための最小限の型
 interface DetectedBarcode {
@@ -43,7 +44,35 @@ const VIDEO_CONSTRAINTS: MediaStreamConstraints = {
   audio: false,
 };
 
+// ZXing(JS)に指定するフォーマット。both は指定せず自動判定に任せる
+const ZXING_FORMATS: Record<Exclude<ScanMode, 'both'>, BarcodeFormat[]> = {
+  qr: [BarcodeFormat.QR_CODE],
+  barcode: [
+    BarcodeFormat.CODE_128,
+    BarcodeFormat.CODE_39,
+    BarcodeFormat.CODE_93,
+    BarcodeFormat.CODABAR,
+    BarcodeFormat.EAN_13,
+    BarcodeFormat.EAN_8,
+    BarcodeFormat.UPC_A,
+    BarcodeFormat.UPC_E,
+    BarcodeFormat.ITF,
+    BarcodeFormat.RSS_14,
+    BarcodeFormat.RSS_EXPANDED,
+  ],
+};
+
+// 文字コード(UTF-8 / Shift_JIS)は CHARACTER_SET を固定せず ZXing の自動判定に任せる。
+// TRY_HARDER は1フレームの処理が非常に重く、画面が固まる・読み取れなくなる原因になるため使わない。
+const zxingHints = (mode: ScanMode) => {
+  const hints = new Map<DecodeHintType, unknown>();
+  if (mode !== 'both') hints.set(DecodeHintType.POSSIBLE_FORMATS, ZXING_FORMATS[mode]);
+  return hints;
+};
+
 interface UseQrScannerOptions {
+  /** 読み取る対象。カメラ起動中の変更も反映する */
+  mode: ScanMode;
   /** true の間カメラを起動してスキャンする */
   isOpen: boolean;
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -57,12 +86,20 @@ interface UseQrScannerOptions {
  * カメラでQR/バーコードを読み取るフック。
  * WASM(ZXing-C++)で読み取り、使えない場合のみ ZXing(JS) にフォールバックする。
  */
-export function useQrScanner({ isOpen, videoRef, onResult, onError }: UseQrScannerOptions): void {
+export function useQrScanner({ mode, isOpen, videoRef, onResult, onError }: UseQrScannerOptions): void {
   // コールバックは ref 経由で最新を参照し、effect の再実行を避ける
   const onResultRef = useRef(onResult);
   const onErrorRef = useRef(onError);
   onResultRef.current = onResult;
   onErrorRef.current = onError;
+  // 対象の切り替えでカメラを再起動しないよう、ref 経由で参照する
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const zxingReaderRef = useRef<BrowserMultiFormatReader | null>(null);
+
+  useEffect(() => {
+    if (zxingReaderRef.current) zxingReaderRef.current.hints = zxingHints(mode);
+  }, [mode]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -105,10 +142,8 @@ export function useQrScanner({ isOpen, videoRef, onResult, onError }: UseQrScann
     };
 
     const startZxing = async () => {
-      // TRY_HARDER は1フレームの処理が非常に重く、画面が固まる・読み取れなくなる原因になるため使わない。
-      // 文字コード(UTF-8 / Shift_JIS)は CHARACTER_SET を固定せず ZXing の自動判定に任せる。
-      const hints = new Map<DecodeHintType, unknown>();
-      zxingReader = new BrowserMultiFormatReader(hints, ZXING_SCAN_INTERVAL_MS);
+      zxingReader = new BrowserMultiFormatReader(zxingHints(modeRef.current), ZXING_SCAN_INTERVAL_MS);
+      zxingReaderRef.current = zxingReader;
       await zxingReader.decodeFromConstraints(VIDEO_CONSTRAINTS, video, (result, error) => {
         if (cancelled) return;
         if (result) {
@@ -128,8 +163,9 @@ export function useQrScanner({ isOpen, videoRef, onResult, onError }: UseQrScann
       onUnusable: () => void,
     ) => {
       const label = 'WASM(ZXing-C++)';
-      const formats = await Detector.getSupportedFormats();
-      const detector = new Detector({ formats });
+      const supported = await Detector.getSupportedFormats();
+      let detectorMode = modeRef.current;
+      let detector = new Detector({ formats: wasmFormatsFor(detectorMode, supported) });
 
       stream = await navigator.mediaDevices.getUserMedia(VIDEO_CONSTRAINTS);
       if (cancelled) {
@@ -171,9 +207,14 @@ export function useQrScanner({ isOpen, videoRef, onResult, onError }: UseQrScann
         if (cancelled) return;
         try {
           if (video.readyState >= 2) {
+            if (detectorMode !== modeRef.current) {
+              detectorMode = modeRef.current;
+              detector = new Detector({ formats: wasmFormatsFor(detectorMode, supported) });
+            }
             const codes = await withTimeout(detectFrame(), WASM_DETECT_TIMEOUT_MS);
             consecutiveErrors = 0;
-            const hit = codes.find(c => c.rawValue);
+            // 検出中に対象が切り替えられた場合、切り替え前の対象の結果は採用しない
+            const hit = detectorMode === modeRef.current ? codes.find(c => c.rawValue) : undefined;
             if (hit) {
               finish(hit.rawValue);
               return;

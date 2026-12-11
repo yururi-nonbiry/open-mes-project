@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import authFetch, { describeError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
+import { useScanMode } from '../../hooks/useScanMode';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import CameraIcon from '../../components/common/CameraIcon';
 import { useStockPurposes } from '../../hooks/useStockPurposes';
@@ -227,7 +228,9 @@ const MobileLocationTransferPage = () => {
     setCameraState({ isOpen: false, targetSetter: null });
   }, []);
 
+  const [scanMode, setScanMode] = useScanMode();
   useQrScanner({
+    mode: scanMode,
     isOpen: cameraState.isOpen,
     videoRef,
     onResult: (text) => {
@@ -352,7 +355,7 @@ const MobileLocationTransferPage = () => {
       )}
 
       {cameraState.isOpen && (
-        <QrScannerOverlay videoRef={videoRef} onClose={stopCameraScan} />
+        <QrScannerOverlay videoRef={videoRef} onClose={stopCameraScan} mode={scanMode} onModeChange={setScanMode} />
       )}
     </div>
   );

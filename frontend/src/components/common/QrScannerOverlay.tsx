@@ -1,15 +1,24 @@
 import type { RefObject } from 'react';
+import { SCAN_MODE_LABELS, type ScanMode } from '../../utils/scanMode';
 import './QrScannerOverlay.css';
 
 interface Props {
   videoRef: RefObject<HTMLVideoElement | null>;
   onClose: () => void;
+  mode: ScanMode;
+  onModeChange: (mode: ScanMode) => void;
   title?: string;
 }
 
-/** カメラでQRコードを読み取る全画面ビュー */
-const QrScannerOverlay = ({ videoRef, onClose, title = 'QRコードを読み取り' }: Props) => (
-  <div className="qrscan" role="dialog" aria-modal="true" aria-label={title}>
+const TARGET_NAMES: Record<ScanMode, string> = {
+  qr: 'QRコード',
+  barcode: 'バーコード',
+  both: 'QR・バーコード',
+};
+
+/** カメラでQRコード・バーコードを読み取る全画面ビュー */
+const QrScannerOverlay = ({ videoRef, onClose, mode, onModeChange, title = `${TARGET_NAMES[mode]}を読み取り` }: Props) => (
+  <div className={`qrscan qrscan--${mode}`} role="dialog" aria-modal="true" aria-label={title}>
     <video ref={videoRef} className="qrscan__video" muted playsInline />
 
     <div className="qrscan__top">
@@ -29,7 +38,21 @@ const QrScannerOverlay = ({ videoRef, onClose, title = 'QRコードを読み取�
       <span className="qrscan__line" />
     </div>
 
-    <p className="qrscan__hint">QRコードを枠の中に収めてください</p>
+    <p className="qrscan__hint">{TARGET_NAMES[mode]}を枠の中に収めてください</p>
+
+    <div className="qrscan__modes" role="group" aria-label="読み取り対象">
+      {(Object.keys(SCAN_MODE_LABELS) as ScanMode[]).map(m => (
+        <button
+          key={m}
+          type="button"
+          className="qrscan__mode"
+          aria-pressed={m === mode}
+          onClick={() => onModeChange(m)}
+        >
+          {SCAN_MODE_LABELS[m]}
+        </button>
+      ))}
+    </div>
   </div>
 );
 

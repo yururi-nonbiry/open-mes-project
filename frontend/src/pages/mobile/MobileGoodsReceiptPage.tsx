@@ -3,6 +3,7 @@ import { applyShelfInput } from '../../utils/shelfQr';
 import authFetch, { ApiError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
+import { useScanMode } from '../../hooks/useScanMode';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import { useStockPurposes } from '../../hooks/useStockPurposes';
 import { useScheduleDateDefaults } from '../../hooks/useScheduleDateDefaults';
@@ -105,7 +106,9 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     setCameraState({ isOpen: false, targetSetter: null });
   }, []);
 
+  const [scanMode, setScanMode] = useScanMode();
   useQrScanner({
+    mode: scanMode,
     isOpen: cameraState.isOpen,
     videoRef,
     onResult: (text) => {
@@ -367,7 +370,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
 
       {/* Camera View */}
       {cameraState.isOpen && (
-        <QrScannerOverlay videoRef={videoRef} onClose={stopCameraScan} />
+        <QrScannerOverlay videoRef={videoRef} onClose={stopCameraScan} mode={scanMode} onModeChange={setScanMode} />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 .qrscan {
-  --qrscan-size: min(70vw, 320px);
+  --qrscan-width: min(70vw, 320px);
+  --qrscan-height: var(--qrscan-width);
   --qrscan-accent: #4ade80;
   position: fixed;
   inset: 0;
@@ -55,8 +56,8 @@
   position: absolute;
   top: 42%;
   left: 50%;
-  width: var(--qrscan-size);
-  height: var(--qrscan-size);
+  width: var(--qrscan-width);
+  height: var(--qrscan-height);
   transform: translate(-50%, -50%);
   border-radius: 18px;
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55);
@@ -94,7 +95,7 @@
 
 .qrscan__hint {
   position: absolute;
-  top: calc(42% + var(--qrscan-size) / 2 + 20px);
+  top: calc(42% + var(--qrscan-height) / 2 + 20px);
   left: 0;
   right: 0;
   margin: 0;
@@ -102,4 +103,39 @@
   font-size: 0.9rem;
   color: rgba(255, 255, 255, 0.9);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+/* バーコードは横長の枠にする */
+.qrscan--barcode {
+  --qrscan-width: min(86vw, 420px);
+  --qrscan-height: 160px;
+}
+
+/* 読み取り対象の切り替え */
+.qrscan__modes {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+  z-index: 2;
+}
+.qrscan__mode {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: transparent;
+  font-size: 0.9rem;
+}
+.qrscan__mode[aria-pressed='true'] {
+  color: #000;
+  background: var(--qrscan-accent);
+  font-weight: 600;
 }
