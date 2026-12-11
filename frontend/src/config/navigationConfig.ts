@@ -228,8 +228,8 @@ export const NAV_CATEGORIES: NavCategory[] = [
     id: 'production',
     label: '生産管理',
     shortLabel: '生産管理',
-    badgeLabel: '基本 1〜3 ＋ 補助2',
-    flowSummary: '① 使用部品マスター　② 生産計画　③ 作業進捗　④ 順立て（ピッキング）　⑤ 部品供給試算',
+    badgeLabel: '基本 1〜4 ＋ 補助1',
+    flowSummary: '① 使用部品マスター　② 生産計画　③ 順立て（ピッキング）　④ 作業進捗　⑤ 部品供給試算',
     icon: 'production',
     theme: {
       // ロイヤルブルー系
@@ -272,7 +272,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
         guideSteps: [
           '行の「部品構成」で使用部品と所要数を確認（計画ごとの変更も可）',
           '行の「部品引当」を押し、倉庫と引当数量を確認して「引き当て実行」',
-          '引当が完了したら「作業進捗」へ進み、製造完了登録を実施',
+          '引当が完了したら「順立て（ピッキング）」で部品を出し、製造後に「作業進捗」で完了登録を実施',
         ],
         step: 2,
         stepTag: '構成確認・部品引当',
@@ -281,30 +281,9 @@ export const NAV_CATEGORIES: NavCategory[] = [
         mobileAppSupported: true,
         nextActions: [
           { label: '＋ 生産計画を作成', subLabel: 'データ投入画面へ', path: '/data/import?open=production_plan' },
-          { label: '作業進捗へ進む', subLabel: '完了登録・完成品入庫', path: '/production/work-progress', highlight: true },
+          { label: '順立てへ進む', subLabel: '部品のピッキング', path: '/production/material-allocation', highlight: true },
         ],
         icon: 'plan',
-      },
-      {
-        path: '/production/work-progress',
-        label: '作業進捗',
-        pageTitle: '作業進捗（進捗更新・完了登録・完成品入庫）',
-        pageSubtitle:
-          '製造の開始・完了ステータスと良品数（OK）・不良数（NG）を登録し、完成品の自動入庫と引当部品の消費を反映します。',
-        guideSteps: [
-          '対象の生産計画を探し、行右側の「進捗・完了登録」ボタンを押す',
-          'ステータスを「完了」に変更し、製作数量・NG数量を入力',
-          '「進捗を登録」で確定（OK数分の完成品が自動入庫され、引当部品が消費されます）',
-        ],
-        step: 3,
-        stepTag: '完了登録・自動入庫',
-        description: 'ステータスを「完了」にして製作数・NG数を登録します',
-        manualHint: '「進捗・完了登録」で完了にすると、OK数量分の完成品が自動入庫され引当部品が減ります',
-        nextActions: [
-          { label: '在庫照会で確認', subLabel: '完成品と部品残数', path: '/inventory/inquiry' },
-          { label: '出庫処理へ進む', subLabel: '完成品を出庫', path: '/inventory/issue', highlight: true },
-        ],
-        icon: 'progress',
       },
       {
         path: '/production/material-allocation',
@@ -317,13 +296,36 @@ export const NAV_CATEGORIES: NavCategory[] = [
           '各部品の引当数量・保管場所を確認し、「ピッキング」を実行',
           '未使用・余剰の部品がある場合は「返却」から倉庫在庫へ戻す',
         ],
+        step: 3,
         stepTag: '完成品選択・ピッキング',
         description: '完成品を選択し、紐づく部品のピッキングや返却を行います',
         nextActions: [
-          { label: '生産計画を見る', path: '/production/plan', highlight: true },
+          { label: '作業進捗へ進む', subLabel: '完了登録・完成品入庫', path: '/production/work-progress', highlight: true },
+          { label: '生産計画を見る', path: '/production/plan' },
           { label: '在庫照会を見る', path: '/inventory/inquiry' },
         ],
         icon: 'allocation',
+      },
+      {
+        path: '/production/work-progress',
+        label: '作業進捗',
+        pageTitle: '作業進捗（進捗更新・完了登録・完成品入庫）',
+        pageSubtitle:
+          '製造の開始・完了ステータスと良品数（OK）・不良数（NG）を登録し、完成品の自動入庫と引当部品の消費を反映します。',
+        guideSteps: [
+          '対象の生産計画を探し、行右側の「進捗・完了登録」ボタンを押す',
+          'ステータスを「完了」に変更し、製作数量・NG数量を入力',
+          '「進捗を登録」で確定（OK数分の完成品が自動入庫され、引当部品が消費されます）',
+        ],
+        step: 4,
+        stepTag: '完了登録・自動入庫',
+        description: 'ステータスを「完了」にして製作数・NG数を登録します',
+        manualHint: '「進捗・完了登録」で完了にすると、OK数量分の完成品が自動入庫され引当部品が減ります',
+        nextActions: [
+          { label: '在庫照会で確認', subLabel: '完成品と部品残数', path: '/inventory/inquiry' },
+          { label: '出庫処理へ進む', subLabel: '完成品を出庫', path: '/inventory/issue', highlight: true },
+        ],
+        icon: 'progress',
       },
       {
         path: '/production/parts-supply-simulation',
