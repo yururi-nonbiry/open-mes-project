@@ -184,3 +184,34 @@ def set_workflow_visibility(values):
     current.update({flow: values[flow] for flow in WORKFLOW_FLOWS if flow in values})
     _save_setting(WORKFLOW_VISIBILITY_SETTING, json.dumps(current))
     return current
+
+
+# スマホ画面のメニューの表示・並び順(管理者がシステム全体で決める)。[{key, visible}] を並び順のまま保存する。
+MOBILE_MENU_SETTING = "mobile_menu"
+MOBILE_MENU_KEYS = ("goods_receipt", "picking", "goods_issue", "location_transfer")
+
+
+def _normalize_mobile_menu(items):
+    """知らないキーと重複を除き、含まれないキーは既定の順で末尾に表示ありで足す(機能追加で画面が消えないように)。"""
+    result = {}
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, dict) and item.get("key") in MOBILE_MENU_KEYS and item["key"] not in result:
+            result[item["key"]] = item.get("visible") is not False
+    for key in MOBILE_MENU_KEYS:
+        result.setdefault(key, True)
+    return [{"key": key, "visible": visible} for key, visible in result.items()]
+
+
+def get_mobile_menu():
+    value = _active_value(MOBILE_MENU_SETTING)
+    try:
+        stored = json.loads(value) if value else []
+    except ValueError:
+        stored = []
+    return _normalize_mobile_menu(stored)
+
+
+def set_mobile_menu(items):
+    current = _normalize_mobile_menu(items)
+    _save_setting(MOBILE_MENU_SETTING, json.dumps(current))
+    return current

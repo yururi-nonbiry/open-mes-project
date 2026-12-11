@@ -6,7 +6,8 @@ import type { MaterialAllocation } from '../../types/production';
 import pickingSearchFieldsService, { DEFAULT_PICKING_SEARCH_FIELDS } from '../../services/pickingSearchFieldsService';
 import type { PickingSearchField } from '../../services/pickingSearchFieldsService';
 import inventoryService from '../../services/inventoryService';
-import { PICKING_MOBILE_COLUMNS, PICKING_MOBILE_DATA_TYPE, applyColumnSettings } from '../../config/pickingColumns';
+import { PICKING_MOBILE_COLUMNS, PICKING_MOBILE_DATA_TYPE } from '../../config/pickingColumns';
+import { applyColumnSettings } from '../../config/columnSettings';
 import type { PickingColumn } from '../../config/pickingColumns';
 import { errorMessage } from './mobileTypes';
 import './MobileLocationTransferPage.css'; // スタイルを再利用

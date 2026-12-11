@@ -6,7 +6,8 @@ import { MaterialAllocation } from '../types/production';
 import { useWorkCenters } from '../hooks/useWorkCenters';
 import { t, registerTermTarget } from '../utils/terms';
 import inventoryService from '../services/inventoryService';
-import { PICKING_PC_COLUMNS, PICKING_PC_DATA_TYPE, applyColumnSettings } from '../config/pickingColumns';
+import { PICKING_PC_COLUMNS, PICKING_PC_DATA_TYPE } from '../config/pickingColumns';
+import { applyColumnSettings } from '../config/columnSettings';
 import type { PickingColumn } from '../config/pickingColumns';
 
 const ALLOC_STATUS_TABS = [

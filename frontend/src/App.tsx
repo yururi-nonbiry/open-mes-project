@@ -49,6 +49,7 @@ const StockPurposeMaster = lazy(() => import('./pages/StockPurposeMaster'));
 const WorkCalendarMaster = lazy(() => import('./pages/WorkCalendarMaster'));
 const OrderDeletion = lazy(() => import('./pages/OrderDeletion'));
 const FeatureSettings = lazy(() => import('./pages/FeatureSettings'));
+const MobileDisplaySettings = lazy(() => import('./pages/MobileDisplaySettings'));
 const UsagePage = lazy(() => import('./pages/UsagePage'));
 const MobileTopPage = lazy(() => import('./pages/MobileTopPage'));
 const MobileGoodsReceiptPage = lazy(() => import('./pages/mobile/MobileGoodsReceiptPage'));
@@ -218,6 +219,7 @@ function AppContent() {
           <Route path="/master/stock-purposes" element={<StaffRoute><StockPurposeMaster /></StaffRoute>} />
           <Route path="/master/work-calendar" element={<StaffRoute><WorkCalendarMaster /></StaffRoute>} />
           <Route path="/system/order-deletion" element={<StaffRoute><OrderDeletion /></StaffRoute>} />
+          <Route path="/system/mobile-display-settings" element={<StaffRoute><MobileDisplaySettings /></StaffRoute>} />
           <Route path="/system/feature-settings" element={<StaffRoute><FeatureSettings /></StaffRoute>} />
         </Route>
 

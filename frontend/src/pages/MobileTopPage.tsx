@@ -1,18 +1,20 @@
 import { Link } from 'react-router-dom';
 import './MobileTopPage.css';
 import { t } from '../utils/terms';
+import { useMobileMenu } from '../hooks/useMobileMenu';
 
 const MobileTopPage = () => {
+  const menuItems = useMobileMenu();
   return (
     <div className="mobile-top-page-container">
       <h1>現場業務メニュー</h1>
-      <p>{t('入庫処理・順立て（ピッキング）・完成品の出庫・棚番移動を現場スマートフォンで行えます。')}</p>
+      <p>{t('現場スマートフォンで行う業務を選んでください。')}</p>
       <div className="button-container">
-        <Link to="/mobile/goods-receipt" className="action-button">入庫処理</Link>
-        <Link to="/mobile/picking" className="action-button">{t('順立て・ピッキング')}</Link>
-        <Link to="/mobile/goods-issue" className="action-button">{t('完成品の出庫')}</Link>
-        <Link to="/mobile/location-transfer" className="action-button">棚番移動</Link>
+        {menuItems?.map(item => (
+          <Link key={item.key} to={item.path} className="action-button">{t(item.homeLabel ?? item.label)}</Link>
+        ))}
       </div>
+      {menuItems?.length === 0 && <p>表示するメニューがありません。管理者に確認してください。</p>}
     </div>
   );
 };

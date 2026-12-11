@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { t } from '../../utils/terms';
+import { useMobileMenu } from '../../hooks/useMobileMenu';
 
 interface MobileNavPanelProps {
   isOpen: boolean;
@@ -9,6 +10,7 @@ interface MobileNavPanelProps {
 }
 
 const MobileNavPanel = ({ isOpen, onLinkClick, onLogout }: MobileNavPanelProps) => {
+  const menuItems = useMobileMenu();
   const handleLogoutClick = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (onLinkClick) onLinkClick(); // Close menu
@@ -23,10 +25,9 @@ const MobileNavPanel = ({ isOpen, onLinkClick, onLogout }: MobileNavPanelProps) 
     >
       <ul>
         <li><Link to="/mobile" onClick={onLinkClick}>ホーム</Link></li>
-        <li><Link to="/mobile/goods-receipt" onClick={onLinkClick}>入庫処理</Link></li>
-        <li><Link to="/mobile/picking" onClick={onLinkClick}>{t('順立て・ピッキング')}</Link></li>
-        <li><Link to="/mobile/goods-issue" onClick={onLinkClick}>{t('完成品出庫')}</Link></li>
-        <li><Link to="/mobile/location-transfer" onClick={onLinkClick}>棚番移動</Link></li>
+        {menuItems?.map(item => (
+          <li key={item.key}><Link to={item.path} onClick={onLinkClick}>{t(item.label)}</Link></li>
+        ))}
         <li>
           <form onSubmit={handleLogoutClick}>
             <button type="submit" className="nav-link-button">ログアウト</button>

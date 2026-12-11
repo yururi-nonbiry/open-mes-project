@@ -41,6 +41,13 @@ const SETTING_ITEMS: SettingMenuItem[] = [
     icon: 'inquiry',
   },
   {
+    path: '/system/mobile-display-settings',
+    title: 'モバイル画面表示設定',
+    tag: 'スマホ画面',
+    description: 'スマホ画面のメニューの表示・順番と、各画面に出す項目を設定します。',
+    icon: 'settings',
+  },
+  {
     path: '/system/qr-code-actions',
     title: 'QRコードアクション設定',
     tag: 'QR読取動作',
@@ -67,7 +74,7 @@ const SystemSettings = () => {
             <div className="step-card-header">
               <div className="step-card-badges">
                 <span className="step-number-badge">
-                  {['①', '②', '③', '④'][idx] || `(${idx + 1})`}
+                  {['①', '②', '③', '④', '⑤', '⑥', '⑦'][idx] || `(${idx + 1})`}
                 </span>
                 <span className="step-tag-label">{item.tag}</span>
               </div>

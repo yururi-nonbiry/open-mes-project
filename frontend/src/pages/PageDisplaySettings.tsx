@@ -13,6 +13,12 @@ import {
     type DefaultColumn,
 } from '../config/listDefaultColumns';
 import SystemSettingsSubnav from '../components/common/SystemSettingsSubnav';
+import { useSearchParams } from 'react-router-dom';
+import type { ScreenColumn } from '../config/columnSettings';
+import {
+    GOODS_ISSUE_MOBILE_COLUMNS, GOODS_ISSUE_MOBILE_DATA_TYPE, GOODS_RECEIPT_MOBILE_COLUMNS, GOODS_RECEIPT_MOBILE_DATA_TYPE,
+    LOCATION_TRANSFER_MOBILE_COLUMNS, LOCATION_TRANSFER_MOBILE_DATA_TYPE,
+} from '../config/mobileColumns';
 
 // This could be moved to a shared constants file
 const DATA_TYPE_CHOICES = [
@@ -24,6 +30,9 @@ const DATA_TYPE_CHOICES = [
     { value: ALLOCATION_DATA_TYPE, label: '部品引当(生産計画)' },
     { value: PICKING_PC_DATA_TYPE, label: '順立て・ピッキング(PC)' },
     { value: PICKING_MOBILE_DATA_TYPE, label: '順立て・ピッキング(モバイル)' },
+    { value: GOODS_RECEIPT_MOBILE_DATA_TYPE, label: '入庫処理(モバイル)' },
+    { value: GOODS_ISSUE_MOBILE_DATA_TYPE, label: '完成品出庫(モバイル)' },
+    { value: LOCATION_TRANSFER_MOBILE_DATA_TYPE, label: '棚番移動(モバイル)' },
 ];
 registerTermTarget(DATA_TYPE_CHOICES);
 
@@ -32,7 +41,7 @@ interface DataTypeConfig {
     save: string[];
     model_source_labels?: Record<string, string>;
     /** モデルを持たない画面の固定の項目。model-fields APIは使わずこの一覧を項目として扱う */
-    virtualFields?: ModelFieldInfo[];
+    virtualFields?: (ModelFieldInfo & { defaultHidden?: boolean })[];
     /** モデルのフィールドではない一覧画面の計算項目(未出庫残・利用可能数など)。source は保存先のデータ種別 */
     computedFields?: (ModelFieldInfo & { source: string })[];
     /** 一覧画面の既定の列。設定が1件も無い画面で、初めて設定するときに表示ONにする列 */
@@ -45,6 +54,7 @@ interface DataTypeConfig {
 }
 
 interface CombinedField extends ModelFieldInfo {
+    defaultHidden?: boolean;
     source_data_type: string;
     model_source_label: string | null;
 }
@@ -119,9 +129,25 @@ const DATA_TYPE_MAP: Record<string, DataTypeConfig> = {
     },
 };
 
+const screenConfig = (type: string, columns: ScreenColumn[]): DataTypeConfig => ({
+    fetch: [type],
+    save: [type],
+    virtualFields: columns.map(c => ({ name: c.name, verbose_name: c.label, help_text: c.help, defaultHidden: c.defaultHidden })),
+});
+Object.assign(DATA_TYPE_MAP, {
+    [GOODS_RECEIPT_MOBILE_DATA_TYPE]: screenConfig(GOODS_RECEIPT_MOBILE_DATA_TYPE, GOODS_RECEIPT_MOBILE_COLUMNS),
+    [GOODS_ISSUE_MOBILE_DATA_TYPE]: screenConfig(GOODS_ISSUE_MOBILE_DATA_TYPE, GOODS_ISSUE_MOBILE_COLUMNS),
+    [LOCATION_TRANSFER_MOBILE_DATA_TYPE]: screenConfig(LOCATION_TRANSFER_MOBILE_DATA_TYPE, LOCATION_TRANSFER_MOBILE_COLUMNS),
+});
+
 const PageDisplaySettings = () => {
     const [fieldsData, setFieldsData] = useState<PageDisplayRow[]>([]);
-    const [selectedDataType, setSelectedDataType] = useState(DATA_TYPE_CHOICES[0].value);
+    // ?type= で開く画面を指定できる(モバイル画面表示設定からのリンク)
+    const [searchParams] = useSearchParams();
+    const requestedType = searchParams.get('type');
+    const [selectedDataType, setSelectedDataType] = useState(
+        DATA_TYPE_CHOICES.find(c => c.value === requestedType)?.value ?? DATA_TYPE_CHOICES[0].value,
+    );
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
@@ -165,7 +191,7 @@ const PageDisplaySettings = () => {
 
             dataTypesToFetch.forEach((type, i) => {
                 const settings = results[i * 2] as ModelDisplaySettingRecord[];
-                const fields = results[i * 2 + 1] as ModelFieldInfo[];
+                const fields = results[i * 2 + 1] as (ModelFieldInfo & { defaultHidden?: boolean })[];
 
                 allSettings.push(...settings.map(s => ({ ...s, source_data_type: type })));
 
@@ -227,7 +253,7 @@ const PageDisplaySettings = () => {
                     display_order: existingSetting?.display_order ?? defaultOrder(field.name, index),
                     search_order: existingSetting?.search_order ?? (index + 1) * 10,
                     is_list_display: existingSetting?.is_list_display
-                        ?? (defaultColumnNames ? defaultColumnNames.has(field.name) : !config.defaultColumns),
+                        ?? (defaultColumnNames ? defaultColumnNames.has(field.name) : !config.defaultColumns && !field.defaultHidden),
                     is_search_field: existingSetting?.is_search_field ?? false,
                     is_list_filter: existingSetting?.is_list_filter ?? false,
                 };

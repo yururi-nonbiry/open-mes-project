@@ -27,6 +27,9 @@ DATA_TYPE_CHOICES = [
     ("production_allocation", _("生産計画の部品引当画面")),
     ("picking_pc", _("順立て・ピッキング画面(PC)")),
     ("picking_mobile", _("順立て・ピッキング画面(モバイル)")),
+    ("goods_receipt_mobile", _("入庫処理画面(モバイル)")),
+    ("goods_issue_mobile", _("完成品出庫画面(モバイル)")),
+    ("location_transfer_mobile", _("棚番移動画面(モバイル)")),
 ]
 
 # APIなどでモデル文字列とモデルクラスをマッピングするために使用

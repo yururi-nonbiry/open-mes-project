@@ -6,6 +6,7 @@ from .api import (
     FeatureOptionsView,
     CsvColumnMappingViewSet,
     HealthCheckView,
+    MobileMenuView,
     ModelDisplaySettingViewSet,
     ModelFieldsView,
     PickingSearchFieldsView,
@@ -29,6 +30,7 @@ urlpatterns = [
     path("picking-search-fields/", PickingSearchFieldsView.as_view(), name="picking-search-fields"),
     path("terminology/", TerminologyView.as_view(), name="terminology"),
     path("workflow-visibility/", WorkflowVisibilityView.as_view(), name="workflow-visibility"),
+    path("mobile-menu/", MobileMenuView.as_view(), name="mobile-menu"),
     path("health/", HealthCheckView.as_view(), name="health-check"),
     path("model-fields/", ModelFieldsView.as_view(), name="model-fields"),
     path(

@@ -89,6 +89,18 @@
 | BASE-PKSEARCH-05 | 権限 | GET/PUT | 一般ユーザー | GETは200、PUTは403 |
 | BASE-PKSEARCH-06 | 権限 | GET | 未認証 | 401 |
 
+### モバイル画面の表示設定（`base/mobile-menu/`、`base/tests/test_mobile_menu.py`）
+
+スマホのホームとメニューに出す機能の表示・並び順（キー `goods_receipt` / `picking` / `goods_issue` / `location_transfer`）と、各画面の項目設定。
+
+| ID | 区分 | 対象 | 条件 | 期待結果 |
+|---|---|---|---|---|
+| BASE-MMENU-01 | 正常系 | GET | 未設定 | 200、4項目が既定の順ですべて表示 |
+| BASE-MMENU-02 | 正常系 | PUT→GET | 一部の項目だけを指定 | 指定した順・表示で保存し、残りは表示ありで末尾に足す |
+| BASE-MMENU-03 | 異常系 | PUT | 一覧以外・未知のキー・`visible` なし・重複 | 400 |
+| BASE-MMENU-04 | 権限 | GET/PUT | 一般ユーザー | GETは200、PUTは403 |
+| BASE-MMENU-05 | 正常系 | `model-display-settings` | `goods_receipt_mobile` / `goods_issue_mobile` / `location_transfer_mobile` | 一括保存でき、同じ設定を取得できる |
+
 ### 用語の呼び方の設定（`base/terminology/`、`base/tests/test_terminology.py`）
 
 部品・ピッキング・出庫の3語（キー `part` / `picking` / `issue`）の呼び方を設定する。「入出庫」は置き換えない。

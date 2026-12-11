@@ -180,6 +180,36 @@ class WorkflowVisibilityView(APIView):
         return Response(current)
 
 
+class MobileMenuView(APIView):
+    """
+    スマホ画面のメニュー(ホームとメニューパネル)に出す機能の表示・並び順。
+    参照はログインユーザー全員、変更は管理者のみ。
+    """
+
+    permission_classes = [IsAuthenticatedReadOrAdminWrite]
+
+    def get(self, request, *args, **kwargs):
+        return Response({"items": feature_settings.get_mobile_menu()})
+
+    def put(self, request, *args, **kwargs):
+        items = request.data.get("items") if isinstance(request.data, dict) else None
+        valid = isinstance(items, list) and all(
+            isinstance(item, dict)
+            and item.get("key") in feature_settings.MOBILE_MENU_KEYS
+            and isinstance(item.get("visible"), bool)
+            for item in items
+        )
+        if not valid or len({item["key"] for item in items}) != len(items):
+            return error_response("items は {key, visible} の一覧で、重複のないメニュー項目を指定してください。")
+        current = feature_settings.set_mobile_menu(items)
+        log_event(
+            AccessLog.EventType.SETTINGS_CHANGED,
+            request,
+            detail={"setting": "mobile_menu", "operation": "update", "values": current},
+        )
+        return Response({"items": current})
+
+
 class TerminologyView(APIView):
     """
     画面・メッセージで使う用語の呼び方(part=部品 / picking=ピッキング / issue=出庫)。
@@ -220,10 +250,20 @@ class HealthCheckView(APIView):
         return Response({"status": "ok"}, status=status.HTTP_200_OK)
 
 
+# 対応するモデルを持たない画面(部品引当・ピッキング画面・モバイルの一覧カード)の項目設定
+SCREEN_ONLY_DATA_TYPES = (
+    "production_allocation",
+    "picking_pc",
+    "picking_mobile",
+    "goods_receipt_mobile",
+    "goods_issue_mobile",
+    "location_transfer_mobile",
+)
+
+
 class ModelDisplaySettingFilter(django_filters.FilterSet):
-    # 以下は対応するモデルを持たない画面(部品引当・ピッキング画面)の列設定
     data_type = django_filters.ChoiceFilter(
-        choices=[(k, k) for k in [*DATA_TYPE_MODEL_MAPPING.keys(), "production_allocation", "picking_pc", "picking_mobile"]]
+        choices=[(k, k) for k in [*DATA_TYPE_MODEL_MAPPING.keys(), *SCREEN_ONLY_DATA_TYPES]]
     )
 
     class Meta:

@@ -4,6 +4,8 @@ import authFetch, { ApiError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
 import { useScanMode } from '../../hooks/useScanMode';
+import { useScreenColumns } from '../../hooks/useScreenColumns';
+import { GOODS_RECEIPT_MOBILE_COLUMNS, GOODS_RECEIPT_MOBILE_DATA_TYPE } from '../../config/mobileColumns';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import { useStockPurposes } from '../../hooks/useStockPurposes';
 import { useScheduleDateDefaults } from '../../hooks/useScheduleDateDefaults';
@@ -241,6 +243,14 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     return new Date(String(dateString)).toLocaleDateString('ja-JP');
   };
 
+  const columns = useScreenColumns(GOODS_RECEIPT_MOBILE_DATA_TYPE, GOODS_RECEIPT_MOBILE_COLUMNS);
+  const dateColumn = columns.find(c => c.name === 'expected_arrival');
+  const fieldValue = (order: PurchaseOrderRow, name: string): string => {
+    if (name === 'remaining_quantity') return `${remainingOf(order)} / ${order.quantity}`;
+    if (name === 'purpose') return String(order.purpose || '汎用');
+    return String((order as unknown as Record<string, CellValue>)[name] || 'N/A');
+  };
+
   const renderOrderList = () => {
     if (isLoading) return <div className="text-center p-3">検索中...</div>;
     if (error) return <div className="alert alert-danger">{error}</div>;
@@ -252,10 +262,11 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
           <div key={order.id} className="list-group-item list-group-item-action">
             <div className="d-flex w-100 justify-content-between">
               <h5 className="mb-1">{order.product_name || order.item}</h5>
-              <small>予定日: {formatDate(order.expected_arrival)}</small>
+              {dateColumn && <small>{dateColumn.title}: {formatDate(order.expected_arrival)}</small>}
             </div>
-            <p className="mb-1">発注番号: {order.order_number}</p>
-            <p className="mb-1">残数量: {remainingOf(order)} / {order.quantity}</p>
+            {columns.filter(c => c.name !== 'expected_arrival').map(c => (
+              <p key={c.name} className="mb-1">{c.title}: {fieldValue(order, c.name)}</p>
+            ))}
             <button
               className="btn btn-primary btn-sm mt-2"
               onClick={() => openReceiptForm(order)}

@@ -3,6 +3,8 @@ import authFetch, { describeError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
 import { useScanMode } from '../../hooks/useScanMode';
+import { useScreenColumns } from '../../hooks/useScreenColumns';
+import { LOCATION_TRANSFER_MOBILE_COLUMNS, LOCATION_TRANSFER_MOBILE_DATA_TYPE } from '../../config/mobileColumns';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import CameraIcon from '../../components/common/CameraIcon';
 import { useStockPurposes } from '../../hooks/useStockPurposes';
@@ -249,6 +251,12 @@ const MobileLocationTransferPage = () => {
     if (defaultSetter) defaultSetter(decodedText);
   }, []);
 
+  const columns = useScreenColumns(LOCATION_TRANSFER_MOBILE_DATA_TYPE, LOCATION_TRANSFER_MOBILE_COLUMNS);
+  const fieldValue = (item: LocationInventoryItem, name: string): string => {
+    if (name === 'purpose') return item.purpose || '汎用';
+    return String((item as unknown as Record<string, unknown>)[name] ?? 'N/A');
+  };
+
   const renderMessage = (msg: MobileMessage) => {
     if (!msg.text) return null;
     return <div className={`alert mt-3 ${msg.type === 'error' ? 'alert-danger' : 'alert-success'}`}>{msg.text}</div>;
@@ -292,8 +300,7 @@ const MobileLocationTransferPage = () => {
                   {items.map((item, index) => (
                     <button key={index} type="button" className="list-group-item list-group-item-action" onClick={() => handlePartSelect(item)}>
                       <div className="fw-bold">{item.part_number}</div>
-                      <div>用途: {item.purpose || '汎用'}</div>
-                      <div>数量: {item.quantity}</div>
+                      {columns.map(c => <div key={c.name}>{c.title}: {fieldValue(item, c.name)}</div>)}
                     </button>
                   ))}
                 </div>
@@ -302,8 +309,14 @@ const MobileLocationTransferPage = () => {
             {modalStep === 'transfer' && selectedItem && (
               <form onSubmit={handleExecuteTransfer}>
                 <div className="mb-3"><label className="form-label fw-bold">品番</label><p className="form-control-plaintext form-control-lg ps-2">{selectedItem.part_number}</p></div>
-                <div className="mb-3"><label className="form-label fw-bold">用途</label><p className="form-control-plaintext form-control-lg ps-2">{selectedItem.purpose || '汎用'}</p></div>
-                <div className="mb-3"><label className="form-label fw-bold">現在数量</label><p className="form-control-plaintext form-control-lg ps-2">{selectedItem.quantity} (有効: {selectedItem.available_quantity})</p></div>
+                {columns.map(c => (
+                  <div key={c.name} className="mb-3">
+                    <label className="form-label fw-bold">{c.name === 'quantity' && c.title === c.label ? '現在数量' : c.title}</label>
+                    <p className="form-control-plaintext form-control-lg ps-2">
+                      {fieldValue(selectedItem, c.name)}{c.name === 'quantity' && ` (有効: ${selectedItem.available_quantity})`}
+                    </p>
+                  </div>
+                ))}
                 <div className="mb-3">
                   <label htmlFor="transferQuantity" className="form-label fw-bold">移動数量</label>
                   <input type="number" id="transferQuantity" name="transferQuantity" className="form-control form-control-lg text-end" value={transferQuantity} onChange={handleModalFormChange} min="1" max={Math.max(0, selectedItem.quantity - selectedItem.reserved)} required />

@@ -6,6 +6,10 @@ import { useWorkCenters } from '../../hooks/useWorkCenters';
 import inventoryService, { SalesOrder, validateIssueQuantity } from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
 import { useScanMode } from '../../hooks/useScanMode';
+import { useScreenColumns } from '../../hooks/useScreenColumns';
+import {
+    GOODS_ISSUE_MOBILE_COLUMNS, GOODS_ISSUE_MOBILE_DATA_TYPE, GOODS_ISSUE_MOBILE_QUANTITY_FIELDS,
+} from '../../config/mobileColumns';
 import QrScannerOverlay from '../../components/common/QrScannerOverlay';
 import CameraIcon from '../../components/common/CameraIcon';
 import './MobileLocationTransferPage.css'; // スタイルを再利用
@@ -206,6 +210,16 @@ const MobileGoodsIssuePageContent = ({ dateDefaults }: { dateDefaults: ScheduleD
         }
     };
     
+    const columns = useScreenColumns(GOODS_ISSUE_MOBILE_DATA_TYPE, GOODS_ISSUE_MOBILE_COLUMNS);
+    const textColumns = columns.filter(c => c.name !== 'expected_shipment' && !GOODS_ISSUE_MOBILE_QUANTITY_FIELDS.includes(c.name));
+    const quantityColumns = columns.filter(c => GOODS_ISSUE_MOBILE_QUANTITY_FIELDS.includes(c.name));
+    const shipmentColumn = columns.find(c => c.name === 'expected_shipment');
+    const fieldValue = (order: SalesOrder, name: string): string => {
+        if (name === 'purpose') return order.purpose || '汎用';
+        const value = (order as unknown as Record<string, unknown>)[name];
+        return value === null || value === undefined || value === '' ? 'N/A' : String(value);
+    };
+
     const renderPaginationInfo = () => {
         if (loading && !salesOrders.length) return '読み込み中...';
         if (error) return <span className="text-danger">エラーが発生しました</span>;
@@ -351,30 +365,32 @@ const MobileGoodsIssuePageContent = ({ dateDefaults }: { dateDefaults: ScheduleD
                             <Badge bg="info" text="dark">{order.status_display || ''}</Badge>
                         </Card.Header>
                         <Card.Body>
-                            <p className="card-text mb-2">
-                                <strong>品番:</strong> {order.item || 'N/A'}<br />
-                                <strong>倉庫:</strong> {order.warehouse || 'N/A'}<br />
-                                <strong>用途:</strong> {order.purpose || '汎用'}
-                            </p>
-                            <Row className="text-center border-top border-bottom py-2">
-                                <Col>
-                                    <small className="text-muted d-block">予定</small>
-                                    <span className="fs-5 fw-bold">{order.quantity}</span>
-                                </Col>
-                                <Col>
-                                    <small className="text-muted d-block">{t('出庫済')}</small>
-                                    <span className="fs-5 fw-bold">{order.shipped_quantity}</span>
-                                </Col>
-                                <Col>
-                                    <small className="text-muted d-block">残</small>
-                                    <span className="fs-5 fw-bold text-danger">{order.remaining_quantity}</span>
-                                </Col>
-                            </Row>
-                            <p className="card-text mt-2 mb-0">
-                                <small className="text-muted">
-                                    {t('出庫予定日:')} {order.expected_shipment ? new Date(order.expected_shipment).toLocaleDateString() : '未定'}
-                                </small>
-                            </p>
+                            {textColumns.length > 0 && (
+                                <p className="card-text mb-2">
+                                    {textColumns.map(c => (
+                                        <span key={c.name} className="d-block"><strong>{c.title}:</strong> {fieldValue(order, c.name)}</span>
+                                    ))}
+                                </p>
+                            )}
+                            {quantityColumns.length > 0 && (
+                                <Row className="text-center border-top border-bottom py-2">
+                                    {quantityColumns.map(c => (
+                                        <Col key={c.name}>
+                                            <small className="text-muted d-block">{c.title}</small>
+                                            <span className={`fs-5 fw-bold ${c.name === 'remaining_quantity' ? 'text-danger' : ''}`}>
+                                                {fieldValue(order, c.name)}
+                                            </span>
+                                        </Col>
+                                    ))}
+                                </Row>
+                            )}
+                            {shipmentColumn && (
+                                <p className="card-text mt-2 mb-0">
+                                    <small className="text-muted">
+                                        {shipmentColumn.title}: {order.expected_shipment ? new Date(order.expected_shipment).toLocaleDateString() : '未定'}
+                                    </small>
+                                </p>
+                            )}
                         </Card.Body>
                         <Card.Footer className="bg-white border-0 p-2">
                             <Button variant="outline-secondary" className="w-100 mb-2" onClick={() => setMapOrderId(order.id)}>

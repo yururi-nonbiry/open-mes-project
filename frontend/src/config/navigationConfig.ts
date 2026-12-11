@@ -664,13 +664,14 @@ export const NAV_CATEGORIES: NavCategory[] = [
           '/system/csv-mappings',
           '/system/model-display-settings',
           '/system/page-display-settings',
+          '/system/mobile-display-settings',
         ],
         label: 'システム設定',
         pageTitle: 'システム設定（CSVマッピング・画面表示項目の管理）',
         pageSubtitle:
-          'CSV取込時の列マッピングや、各一覧画面・検索欄に表示する項目・並び順をカスタマイズします。',
+          'CSV取込時の列マッピングや、各一覧画面・検索欄・スマホ画面に表示する項目・並び順をカスタマイズします。',
         guideSteps: [
-          '設定したいメニュー（CSVマッピング／モデル項目表示／ページ表示設定）を選択',
+          '設定したいメニュー（CSVマッピング／モデル項目表示／ページ表示設定／モバイル画面表示設定）を選択',
           '対象のデータ種別（入庫予定・在庫・生産計画など）を選ぶ',
           '表示名・表示順・検索対象フラグを変更して保存',
         ],
@@ -1214,6 +1215,7 @@ const SUB_PAGE_LABELS: Record<string, string> = {
   '/system/csv-mappings': 'CSVマッピング設定',
   '/system/model-display-settings': 'モデル項目表示設定',
   '/system/page-display-settings': 'ページ項目表示設定',
+  '/system/mobile-display-settings': 'モバイル画面表示設定',
   '/user/management/create': '新規ユーザー作成',
 };
 
