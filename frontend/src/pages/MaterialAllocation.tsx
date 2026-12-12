@@ -9,6 +9,9 @@ import inventoryService from '../services/inventoryService';
 import { PICKING_PC_COLUMNS, PICKING_PC_DATA_TYPE } from '../config/pickingColumns';
 import { applyColumnSettings } from '../config/columnSettings';
 import type { PickingColumn } from '../config/pickingColumns';
+import { splitMergedAllocations } from '../utils/splitMergedAllocations';
+
+const SPLIT_VIEW_KEY = 'materialAllocation.splitMergedView';
 
 const ALLOC_STATUS_TABS = [
   { value: '', label: 'すべて表示' },
@@ -60,6 +63,13 @@ const MaterialAllocationPage: React.FC = () => {
   const [materialFilter, setMaterialFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [lineFilter, setLineFilter] = useState('');
+  // 統合計画の引当を、元の計画ごとに分けて表示する(閲覧専用)
+  const [splitView, setSplitView] = useState(() => localStorage.getItem(SPLIT_VIEW_KEY) === '1');
+  const changeSplitView = (value: boolean) => {
+    setSplitView(value);
+    localStorage.setItem(SPLIT_VIEW_KEY, value ? '1' : '0');
+    setSelectedProductKey('');
+  };
   const workCenters = useWorkCenters();
 
   // 品番マスター・生産計画マスターを補助的に取得して名称を補完
@@ -124,10 +134,15 @@ const MaterialAllocationPage: React.FC = () => {
   }, [fetchAllocations]);
 
   // 完成品（製品・生産計画）単位でグループ化
+  const hasMerged = useMemo(() => allocations.some((a) => (a.merged_from?.length ?? 0) > 0), [allocations]);
+  const viewAllocations = useMemo(
+    () => (splitView ? splitMergedAllocations(allocations) : allocations),
+    [allocations, splitView],
+  );
   const productGroups = useMemo(() => {
     const groupMap = new Map<string, ProductGroup>();
 
-    allocations.forEach((alloc) => {
+    viewAllocations.forEach((alloc) => {
       const planId = alloc.production_plan || 'UNKNOWN';
       const planInfo = plansMap[planId];
       const planName = alloc.production_plan_name || planInfo?.planName || planId;
@@ -185,7 +200,7 @@ const MaterialAllocationPage: React.FC = () => {
     });
 
     return groups;
-  }, [allocations, plansMap, itemsMap]);
+  }, [viewAllocations, plansMap, itemsMap]);
 
   // 初期ロード時、未選択なら最初の未ピッキング完成品を自動選択
   useEffect(() => {
@@ -262,7 +277,7 @@ const MaterialAllocationPage: React.FC = () => {
 
   // 選択中完成品の未ピッキング部品を一括ピッキング
   const handleBatchPickAll = async () => {
-    if (!currentGroup) return;
+    if (!currentGroup || splitView) return;
     const targetItems = currentGroup.items.filter((item) => item.status === 'ALLOCATED');
     if (targetItems.length === 0) {
       alert(t('未ピッキング（引当済）の部品はありません。'));
@@ -524,7 +539,7 @@ const MaterialAllocationPage: React.FC = () => {
             </div>
 
             <div className="d-flex align-items-center gap-2">
-              {currentGroup && currentGroup.allocatedCount > 0 && (
+              {currentGroup && !splitView && currentGroup.allocatedCount > 0 && (
                 <button
                   type="button"
                   className="btn btn-primary btn-sm fw-bold px-3 shadow-sm d-flex align-items-center gap-1"
@@ -565,6 +580,24 @@ const MaterialAllocationPage: React.FC = () => {
             </div>
 
             <div className="d-flex align-items-center gap-2 ms-auto">
+              {hasMerged && (
+                <div className="btn-group btn-group-sm" role="group" aria-label="統合計画の表示切り替え">
+                  <button
+                    type="button"
+                    className={`btn ${splitView ? 'btn-outline-secondary' : 'btn-secondary'}`}
+                    onClick={() => changeSplitView(false)}
+                  >
+                    統合して表示
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${splitView ? 'btn-secondary' : 'btn-outline-secondary'}`}
+                    onClick={() => changeSplitView(true)}
+                  >
+                    元の計画ごとに表示
+                  </button>
+                </div>
+              )}
               <input
                 type="text"
                 className="form-control form-control-sm"
@@ -579,6 +612,12 @@ const MaterialAllocationPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {splitView && hasMerged && (
+          <div className="alert alert-info py-2 small mb-0 rounded-0">
+            統合計画の引当を、納期の早い元の計画から所要数量まで順に割り当てて表示しています（閲覧専用）。ピッキング・返却・引当解除は「統合して表示」で行ってください。
+          </div>
+        )}
 
         {/* テーブル */}
         <div className="table-responsive mb-0">
@@ -638,7 +677,7 @@ const MaterialAllocationPage: React.FC = () => {
                           );
                           case 'line': return (
                           <td key={col.name}>
-                            {isAllocated ? (
+                            {isAllocated && !alloc.split_of ? (
                               <select
                                 className="form-select form-select-sm"
                                 value={alloc.line || ''}
@@ -703,7 +742,8 @@ const MaterialAllocationPage: React.FC = () => {
                       })}
 
                       <td className="text-center text-nowrap sticky-action-col">
-                        {isAllocated && (
+                        {alloc.split_of && <span className="small text-muted">閲覧のみ</span>}
+                        {!alloc.split_of && isAllocated && (
                           <button
                             type="button"
                             className="btn btn-sm btn-primary fw-bold px-3 me-1"
@@ -712,7 +752,7 @@ const MaterialAllocationPage: React.FC = () => {
                             {t('ピッキング')}
                           </button>
                         )}
-                        {isIssued && (
+                        {!alloc.split_of && isIssued && (
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-secondary fw-bold me-1"
@@ -721,7 +761,7 @@ const MaterialAllocationPage: React.FC = () => {
                             返却
                           </button>
                         )}
-                        {isAllocated && (
+                        {!alloc.split_of && isAllocated && (
                           <button
                             type="button"
                             className="btn btn-sm btn-outline-danger fw-bold"

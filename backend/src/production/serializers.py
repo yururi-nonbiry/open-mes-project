@@ -346,6 +346,29 @@ class MaterialAllocationSerializer(serializers.ModelSerializer):
     line = serializers.SlugRelatedField(
         source="line_rel", slug_field="code", queryset=WorkCenter.objects.all(), allow_null=True, required=False
     )
+    merged_from = serializers.SerializerMethodField()
+
+    def get_merged_from(self, obj):
+        """統合計画への引当のとき、統合元の計画と、この部品の所要数量(納期順)。引当を元の計画ごとに表示するために使う。"""
+        originals = sorted(
+            obj.production_plan.merged_plans.all(),
+            key=lambda p: (p.planned_end_datetime, p.planned_start_datetime, p.created_at),
+        )
+        result = []
+        for plan in originals:
+            required = sum(
+                (m.required_quantity for m in plan.materials.all() if m.material_id == obj.material_id), 0
+            )
+            result.append(
+                {
+                    "id": str(plan.pk),
+                    "plan_name": plan.plan_name,
+                    "planned_quantity": plan.planned_quantity,
+                    "planned_end_datetime": plan.planned_end_datetime,
+                    "required_quantity": required,
+                }
+            )
+        return result
 
     class Meta:
         model = MaterialAllocation
@@ -366,6 +389,7 @@ class MaterialAllocationSerializer(serializers.ModelSerializer):
             "status_display",
             "allocation_type",
             "allocation_type_display",
+            "merged_from",
             "remarks",
             "created_at",
             "updated_at",

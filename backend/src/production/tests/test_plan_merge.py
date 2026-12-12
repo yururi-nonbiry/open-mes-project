@@ -266,3 +266,19 @@ class PlanMergeTests(ProductionAPITestBase):
         self.assertEqual(WorkProgress.objects.get(production_plan=self.plan_a).quantity_completed, 30)
         stock_after = sum(row.quantity for row in Inventory.objects.filter(part_number_rel_id=merged.product_code))
         self.assertEqual(stock_after, stock_before)
+
+    def test_pp_merge_18_allocation_list_exposes_merged_from_in_due_order(self):
+        """PP-MERGE-18: 統合計画の引当は、統合元の計画と所要数量を納期順で返す(元の計画ごとの表示用)。"""
+        merged = self._merged()
+        allocation = MaterialAllocation.objects.create(
+            production_plan=merged,
+            material=self.material_item1,
+            allocated_quantity=80,
+            status=MaterialAllocation.Status.ALLOCATED,
+        )
+        response = self.client.get(reverse("production_api:material-allocation-list"))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        rows = {r["id"]: r for r in response.json()["results"]}
+        merged_from = rows[str(allocation.id)]["merged_from"]
+        self.assertEqual([m["plan_name"] for m in merged_from], ["A", "B"])
+        self.assertEqual([float(m["required_quantity"]) for m in merged_from], [30, 50])

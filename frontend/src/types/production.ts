@@ -216,6 +216,14 @@ export interface WorkProgress {
     end_datetime: string | null;
 }
 
+export interface MergedFromPlan {
+    id: string;
+    plan_name: string;
+    planned_quantity: number | string;
+    planned_end_datetime: string;
+    required_quantity: number | string;
+}
+
 export interface MaterialAllocation {
     id: string;
     production_plan: string;
@@ -231,6 +239,10 @@ export interface MaterialAllocation {
     /** NORMAL: 所要量に対する引当 / ADDITIONAL: 歩留まり・ロス等の追加出庫 */
     allocation_type?: 'NORMAL' | 'ADDITIONAL';
     allocation_type_display?: string;
+    /** 統合計画への引当のとき、統合元の計画(納期順)と、この部品の所要数量。 */
+    merged_from?: MergedFromPlan[];
+    /** 元の計画ごとの表示用に、統合計画の引当を按分した行(閲覧専用)。元の引当のIDを持つ。 */
+    split_of?: string;
     remarks: string | null;
     warehouse?: string;
     /** 使用用途(用途コード)。 */

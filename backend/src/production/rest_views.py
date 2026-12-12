@@ -524,6 +524,7 @@ class MaterialAllocationViewSet(viewsets.ModelViewSet):
         .select_related(
             "production_plan", "production_plan__product", "material", "warehouse_rel", "purpose_rel", "line_rel"
         )
+        .prefetch_related("production_plan__merged_plans__materials")
         .order_by("-allocation_datetime")
     )
     serializer_class = MaterialAllocationSerializer
