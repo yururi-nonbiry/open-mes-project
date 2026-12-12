@@ -2,7 +2,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Exists, IntegerField, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
-from master.models import BillOfMaterial
+from django.utils.dateparse import parse_date
 from django_filters import rest_framework as filters  # django-filterをインポート
 from rest_framework import (
     permissions,
@@ -18,6 +18,7 @@ from rest_framework.views import APIView  # APIViewをインポート
 from base.pagination import StandardResultsSetPagination
 from base.feature_settings import apply_terms
 from base.responses import error_response
+from master.models import BillOfMaterial
 
 from .models import MaterialAllocation, PartsUsed, ProductionPlan, ProductionPlanMaterial, WorkProgress
 from .serializers import (
@@ -48,6 +49,7 @@ from .services.intermediates import (
     trim_child_plans,
 )
 from .services.bulk_allocation import bulk_allocate_materials, get_allocation_overview
+from .services.deadline_allocation import allocate_by_deadline
 from .services.queries import get_required_parts_for_plans
 from .services.merge import find_merge_groups, merge_blocker, merge_plans, release_merged_plans, unmerge_plan
 from .services.materials import allocated_quantity_by_material, normal_allocations
@@ -288,6 +290,30 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
         except ValueError as e:
             return error_response(e)
         return Response({"results": results}, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=["post"], url_path="deadline-allocation")
+    def deadline_allocation(self, request):
+        """
+        納期の期間(date_from〜date_to)内の計画を、納期の早い順に、材料がそろうものだけ引き当てます。
+        dry_run が true(既定)のときは引当せず、引き当てる内容だけを返します(確認画面用)。
+        merge が true のときは、同一品番の計画を統合計画にまとめて引き当てます。
+        """
+        try:
+            date_from = parse_date(str(request.data.get("date_from") or ""))
+            date_to = parse_date(str(request.data.get("date_to") or ""))
+            if not date_from or not date_to:
+                raise ValueError("納期の期間を YYYY-MM-DD 形式で指定してください。")
+            if date_from > date_to:
+                raise ValueError("納期の期間の開始日が終了日より後になっています。")
+            flags = {}
+            for key, default in (("merge", False), ("dry_run", True)):
+                flags[key] = request.data.get(key, default)
+                if not isinstance(flags[key], bool):
+                    raise ValueError(f"{key} は true / false で指定してください。")
+            results = allocate_by_deadline(date_from, date_to, **flags)
+        except ValueError as e:
+            return error_response(e)
+        return Response({"dry_run": flags["dry_run"], "results": results}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["get"], url_path="merge-candidates")
     def merge_candidates(self, request):

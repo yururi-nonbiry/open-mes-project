@@ -327,6 +327,14 @@ export interface BulkAllocationResult {
     merged_from?: string[];
 }
 
+/** 納期順の引当の、計画ごとの結果(確認画面では実行した場合の見込み) */
+export interface DeadlineAllocationResult extends BulkAllocationResult {
+    product_code: string;
+    product_name: string;
+    planned_quantity: number;
+    planned_end_datetime: string;
+}
+
 /** 同一品番で1つの統合計画にまとめられる計画のグループ */
 export interface MergeCandidateGroup {
     product_code: string;

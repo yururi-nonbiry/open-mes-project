@@ -18,6 +18,7 @@ import {
     IntermediateDecision,
     PlanAllocationOverview,
     BulkAllocationResult,
+    DeadlineAllocationResult,
     MergeCandidateGroup
 } from '../types/production';
 import { t } from '../utils/terms';
@@ -148,6 +149,20 @@ const productionService = {
         });
         await handleError(response, 'まとめ引当に失敗しました。');
         const data = await response.json() as { results: BulkAllocationResult[] };
+        return data.results;
+    },
+
+    /**
+     * 納期の期間内の計画を、納期順に、材料がそろうものだけ引き当てる。
+     * dryRun=true なら引当せず、引き当てる内容だけを返す(確認画面用)。
+     */
+    allocateByDeadline: async (params: { dateFrom: string; dateTo: string; merge: boolean; dryRun: boolean }) => {
+        const response = await authFetch('/api/production/plans/deadline-allocation/', {
+            method: 'POST',
+            body: JSON.stringify({ date_from: params.dateFrom, date_to: params.dateTo, merge: params.merge, dry_run: params.dryRun }),
+        });
+        await handleError(response, '納期順の引当に失敗しました。');
+        const data = await response.json() as { results: DeadlineAllocationResult[] };
         return data.results;
     },
 

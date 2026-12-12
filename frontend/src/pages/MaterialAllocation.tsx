@@ -10,6 +10,7 @@ import { PICKING_PC_COLUMNS, PICKING_PC_DATA_TYPE } from '../config/pickingColum
 import { applyColumnSettings } from '../config/columnSettings';
 import type { PickingColumn } from '../config/pickingColumns';
 import { splitMergedAllocations } from '../utils/splitMergedAllocations';
+import DeadlineAllocationModal from './production/DeadlineAllocationModal';
 
 const SPLIT_VIEW_KEY = 'materialAllocation.splitMergedView';
 
@@ -54,6 +55,7 @@ const MaterialAllocationPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [batchLoading, setBatchLoading] = useState(false);
+  const [deadlineModalOpen, setDeadlineModalOpen] = useState(false);
 
   // 選択中の完成品キー（'all' または 各ProductGroup.key）
   const [selectedProductKey, setSelectedProductKey] = useState<string>('');
@@ -379,6 +381,11 @@ const MaterialAllocationPage: React.FC = () => {
 
   return (
     <div className="goods-receipt-page material-allocation-page">
+      <DeadlineAllocationModal
+        isOpen={deadlineModalOpen}
+        onClose={() => setDeadlineModalOpen(false)}
+        onAllocated={fetchAllocations}
+      />
       {/* ステップ1：完成品選択エリア */}
       <div className="product-selector-card mb-4">
         <div className="product-selector-header">
@@ -410,6 +417,9 @@ const MaterialAllocationPage: React.FC = () => {
                 </option>
               ))}
             </select>
+            <button type="button" className="btn btn-primary btn-sm fw-bold text-nowrap" onClick={() => setDeadlineModalOpen(true)}>
+              納期順に自動引当
+            </button>
           </div>
         </div>
 
