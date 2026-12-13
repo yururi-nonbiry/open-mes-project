@@ -295,6 +295,7 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
     def deadline_allocation(self, request):
         """
         納期の期間(date_from〜date_to)内の計画を、納期の早い順に、材料がそろうものだけ引き当てます。
+        filters(検索条件)を指定すると、その条件に合う計画だけが対象です。plan_ids を指定すると、その計画だけを引き当てます。
         dry_run が true(既定)のときは引当せず、引き当てる内容だけを返します(確認画面用)。
         merge が true のときは、同一品番の計画を統合計画にまとめて引き当てます。
         """
@@ -310,10 +311,23 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
                 flags[key] = request.data.get(key, default)
                 if not isinstance(flags[key], bool):
                     raise ValueError(f"{key} は true / false で指定してください。")
-            results = allocate_by_deadline(date_from, date_to, **flags)
+            # 画面の検索条件(計画名・品番・状態など)があれば、その中の計画だけを対象にする
+            search = request.data.get("filters") or {}
+            if not isinstance(search, dict):
+                raise ValueError("filters はオブジェクトで指定してください。")
+            queryset = ProductionPlanFilter({k: str(v) for k, v in search.items()}, queryset=ProductionPlan.objects.all()).qs
+            plan_ids = request.data.get("plan_ids")
+            if plan_ids is not None and not isinstance(plan_ids, list):
+                raise ValueError("plan_ids は配列で指定してください。")
+            results = allocate_by_deadline(date_from, date_to, queryset=queryset, plan_ids=plan_ids, **flags)
         except ValueError as e:
             return error_response(e)
-        return Response({"dry_run": flags["dry_run"], "results": results}, status=status.HTTP_200_OK)
+        # 在庫で賄えて引き当てられる計画(とエラー)だけを返す。在庫が足りない計画などは件数だけ返す
+        shown = [r for r in results if r["status"] != "skipped"]
+        return Response(
+            {"dry_run": flags["dry_run"], "results": shown, "skipped_count": len(results) - len(shown)},
+            status=status.HTTP_200_OK,
+        )
 
     @action(detail=False, methods=["get"], url_path="merge-candidates")
     def merge_candidates(self, request):

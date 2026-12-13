@@ -156,14 +156,23 @@ const productionService = {
      * 納期の期間内の計画を、納期順に、材料がそろうものだけ引き当てる。
      * dryRun=true なら引当せず、引き当てる内容だけを返す(確認画面用)。
      */
-    allocateByDeadline: async (params: { dateFrom: string; dateTo: string; merge: boolean; dryRun: boolean }) => {
+    allocateByDeadline: async (params: {
+        dateFrom: string; dateTo: string; merge: boolean; dryRun: boolean;
+        /** 一覧の検索条件(指定した条件に合う計画だけが対象) */
+        filters?: Record<string, string>;
+        /** 引き当てる計画(チェックした計画)。省略すると対象すべて */
+        planIds?: string[];
+    }) => {
         const response = await authFetch('/api/production/plans/deadline-allocation/', {
             method: 'POST',
-            body: JSON.stringify({ date_from: params.dateFrom, date_to: params.dateTo, merge: params.merge, dry_run: params.dryRun }),
+            body: JSON.stringify({
+                date_from: params.dateFrom, date_to: params.dateTo, merge: params.merge, dry_run: params.dryRun,
+                filters: params.filters ?? {}, ...(params.planIds ? { plan_ids: params.planIds } : {}),
+            }),
         });
         await handleError(response, '納期順の引当に失敗しました。');
-        const data = await response.json() as { results: DeadlineAllocationResult[] };
-        return data.results;
+        const data = await response.json() as { results: DeadlineAllocationResult[]; skipped_count: number };
+        return { results: data.results, skippedCount: data.skipped_count };
     },
 
     /** 生産計画の所要部品(部品構成)の一覧 */

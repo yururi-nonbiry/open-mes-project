@@ -1,6 +1,6 @@
 import type { ApiErrorLike } from '../utils/api';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useProductionPlans } from '../hooks/useProductionPlans';
+import { buildPlanFilterParams, useProductionPlans } from '../hooks/useProductionPlans';
 import productionService, { ProductionPlan as ProductionPlanType } from '../services/productionService';
 import { BulkAllocationResult, MergeCandidateGroup, PlanAllocationOverview } from '../types/production';
 import inventoryService from '../services/inventoryService';
@@ -164,6 +164,7 @@ const ProductionPlan: React.FC = () => {
             </div>
             <DeadlineAllocationModal
                 isOpen={deadlineModalOpen}
+                filters={buildPlanFilterParams(filters)}
                 onClose={() => setDeadlineModalOpen(false)}
                 onAllocated={handleSearch}
             />

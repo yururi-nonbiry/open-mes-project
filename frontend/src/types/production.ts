@@ -333,6 +333,8 @@ export interface DeadlineAllocationResult extends BulkAllocationResult {
     product_name: string;
     planned_quantity: number;
     planned_end_datetime: string;
+    /** チェックして引き当てるときのキー(統合する場合は統合元の計画) */
+    source_plan_ids: string[];
 }
 
 /** 同一品番で1つの統合計画にまとめられる計画のグループ */

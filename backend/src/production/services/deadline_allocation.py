@@ -20,10 +20,16 @@ class _GroupNotAllocatable(Exception):
     """統合計画を引き当てられなかった(統合ごと取り消して、計画ごとに判定し直す)。"""
 
 
-def find_deadline_plans(date_from, date_to):
-    """納期(完了予定日)が期間内にある、引当の対象になりうる計画を納期順に返す。"""
+def find_deadline_plans(date_from, date_to, queryset=None, plan_ids=None):
+    """
+    納期(完了予定日)が期間内にある、引当の対象になりうる計画を納期順に返す。
+    queryset を渡すと、その中(画面の検索条件で絞り込んだ計画)だけを対象にする。plan_ids を渡すと、その計画だけを対象にする。
+    """
+    base = ProductionPlan.objects.all() if queryset is None else queryset
+    if plan_ids is not None:
+        base = base.filter(pk__in=plan_ids)
     plans = (
-        ProductionPlan.objects.filter(planned_end_datetime__date__gte=date_from, planned_end_datetime__date__lte=date_to)
+        base.filter(planned_end_datetime__date__gte=date_from, planned_end_datetime__date__lte=date_to)
         .exclude(status__in=NOT_ALLOCATABLE_STATUSES)
         .select_related("product")
     )
@@ -42,6 +48,8 @@ def _result(plan, **kwargs):
         "message": "",
         "allocated_count": 0,
         "merged_from": [],
+        # 画面でチェックした計画を指定して引き当てるときのキー(統合の場合は統合元の計画)
+        "source_plan_ids": [plan.id],
     }
     row.update(kwargs)
     return row
@@ -88,16 +96,20 @@ def _allocate_group(group):
         planned_quantity=merged.planned_quantity,
         planned_end_datetime=merged.planned_end_datetime,
         merged_from=[p.plan_name for p in group],
+        source_plan_ids=[p.id for p in group],
         message=f"{len(group)}件の計画を統合して引き当てます。",
     )
     return row
 
 
-def allocate_by_deadline(date_from, date_to, merge=False, dry_run=True):
-    """期間内の計画を納期順に引き当て、計画ごとの結果のリストを返す。dry_run のときはDBを変更しない。"""
+def allocate_by_deadline(date_from, date_to, merge=False, dry_run=True, queryset=None, plan_ids=None):
+    """
+    期間内の計画を納期順に引き当て、計画ごとの結果のリストを返す。dry_run のときはDBを変更しない。
+    queryset: 対象を絞り込んだ計画(画面の検索条件)。plan_ids: 対象にする計画(チェックした計画)。
+    """
     results = []
     with transaction.atomic():
-        plans = find_deadline_plans(date_from, date_to)
+        plans = find_deadline_plans(date_from, date_to, queryset, plan_ids)
         group_of = {}
         if merge:
             for group in find_merge_groups(plans):

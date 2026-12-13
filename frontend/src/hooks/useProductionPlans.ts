@@ -3,6 +3,21 @@ import productionService, { ProductionPlan } from '../services/productionService
 import { usePagination } from './usePagination';
 import { useFilters } from './useFilters';
 
+/** 一覧の検索条件を API のクエリ(入力のあるものだけ)にする */
+export const buildPlanFilterParams = (filters: {
+    plan_name: string; product_code: string; status: string; parent_plan_ref: string;
+    planned_start_from: string; planned_start_to: string;
+}): Record<string, string> => {
+    const params: Record<string, string> = {};
+    if (filters.plan_name) params.plan_name = filters.plan_name;
+    if (filters.product_code) params.product_code = filters.product_code;
+    if (filters.status) params.status__in = filters.status;
+    if (filters.parent_plan_ref) params.production_plan_ref = filters.parent_plan_ref;
+    if (filters.planned_start_from) params.planned_start_datetime_after = filters.planned_start_from;
+    if (filters.planned_start_to) params.planned_start_datetime_before = `${filters.planned_start_to}T23:59:59`;
+    return params;
+};
+
 export const useProductionPlans = () => {
     const pageSize = 100;
     const [plans, setPlans] = useState<ProductionPlan[]>([]);
@@ -42,12 +57,7 @@ export const useProductionPlans = () => {
         } else {
             params = new URLSearchParams();
             params.append('page_size', pageSize.toString());
-            if (filters.plan_name) params.append('plan_name', filters.plan_name);
-            if (filters.product_code) params.append('product_code', filters.product_code);
-            if (filters.status) params.append('status__in', filters.status);
-            if (filters.parent_plan_ref) params.append('production_plan_ref', filters.parent_plan_ref);
-            if (filters.planned_start_from) params.append('planned_start_datetime_after', filters.planned_start_from);
-            if (filters.planned_start_to) params.append('planned_start_datetime_before', `${filters.planned_start_to}T23:59:59`);
+            Object.entries(buildPlanFilterParams(filters)).forEach(([k, v]) => params.append(k, v));
             currentUrl = `/api/production/plans/?${params.toString()}`;
         }
 
