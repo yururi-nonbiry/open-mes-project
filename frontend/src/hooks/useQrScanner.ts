@@ -21,7 +21,39 @@ const MAX_CONSECUTIVE_DETECT_ERRORS = 30;
 // WASM は初回にモジュールを読み込むため長めにしてある
 const WASM_DETECT_TIMEOUT_MS = 10000;
 // canvas 経由で検出するときの長辺の上限(処理負荷を抑える)
-const MAX_CANVAS_LONG_SIDE = 1280;
+const MAX_CANVAS_LONG_SIDE = 1920;
+// 画面上の枠(ファインダー)より少し広めに切り抜くための倍率。表示と映像のずれを吸収する
+const FINDER_CROP_MARGIN = 1.3;
+
+/**
+ * 解析する映像の範囲(映像ピクセル座標)を返す。
+ * 画面上のファインダー枠を、object-fit: cover の表示から映像座標に変換して切り抜く。
+ * 枠が見つからない・計算できない場合は映像全体を返す。
+ */
+const scanRegion = (video: HTMLVideoElement) => {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const full = { sx: 0, sy: 0, sw: vw, sh: vh };
+  const finder = video.parentElement?.querySelector('.qrscan__finder');
+  const vr = video.getBoundingClientRect();
+  if (!finder || !vw || !vh || !vr.width || !vr.height) return full;
+  const fr = finder.getBoundingClientRect();
+  if (!fr.width || !fr.height) return full;
+
+  const scale = Math.max(vr.width / vw, vr.height / vh);
+  const offX = (vw * scale - vr.width) / 2;
+  const offY = (vh * scale - vr.height) / 2;
+  const cx = (fr.left + fr.width / 2 - vr.left + offX) / scale;
+  const cy = (fr.top + fr.height / 2 - vr.top + offY) / scale;
+  const hw = (fr.width * FINDER_CROP_MARGIN) / scale / 2;
+  const hh = (fr.height * FINDER_CROP_MARGIN) / scale / 2;
+  const x0 = Math.max(0, Math.floor(cx - hw));
+  const y0 = Math.max(0, Math.floor(cy - hh));
+  const x1 = Math.min(vw, Math.ceil(cx + hw));
+  const y1 = Math.min(vh, Math.ceil(cy + hh));
+  if (x1 - x0 < 16 || y1 - y0 < 16) return full;
+  return { sx: x0, sy: y0, sw: x1 - x0, sh: y1 - y0 };
+};
 class DetectTimeoutError extends Error {}
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
   new Promise<T>((resolve, reject) => {
@@ -194,12 +226,13 @@ export function useQrScanner({ mode, isOpen, videoRef, onResult, onError }: UseQ
       let canvas: HTMLCanvasElement | null = null;
       const detectFrame = () => {
         if (!canvas) canvas = document.createElement('canvas');
-        const scale = Math.min(1, MAX_CANVAS_LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
-        const w = Math.round(video.videoWidth * scale);
-        const h = Math.round(video.videoHeight * scale);
+        const { sx, sy, sw, sh } = scanRegion(video);
+        const scale = Math.min(1, MAX_CANVAS_LONG_SIDE / Math.max(sw, sh));
+        const w = Math.round(sw * scale);
+        const h = Math.round(sh * scale);
         if (canvas.width !== w) canvas.width = w;
         if (canvas.height !== h) canvas.height = h;
-        canvas.getContext('2d', { willReadFrequently: true })?.drawImage(video, 0, 0, w, h);
+        canvas.getContext('2d', { willReadFrequently: true })?.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
         return detector.detect(canvas);
       };
 
