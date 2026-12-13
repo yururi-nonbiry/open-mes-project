@@ -30,6 +30,8 @@ interface ProductionPlanTableProps {
     onCloseBulkResults: () => void;
 }
 
+const GROUP_MERGED_KEY = 'productionPlan.groupMerged';
+
 const BULK_RESULT_META: Record<BulkAllocationResult['status'], { label: string; className: string }> = {
     success: { label: '引当済', className: 'bg-success' },
     partial: { label: '一部不足', className: 'bg-warning text-dark' },
@@ -72,7 +74,7 @@ const PLAN_STATUS_META: Record<string, { label: string; className: string }> = {
 };
 
 const ProductionPlanTable: React.FC<ProductionPlanTableProps> = ({
-    plans, loading, error, onDetail, onAllocate, onMaterials, onAdditionalIssue, onIntermediates, onUnmerge,
+    plans: allPlans, loading, error, onDetail, onAllocate, onMaterials, onAdditionalIssue, onIntermediates, onUnmerge,
     overviews, isSelectable, selectedIds, onToggleSelected, onToggleAll, onBulkAllocate,
     bulkLoading, bulkResults, bulkError, onCloseBulkResults
 }) => {
@@ -94,6 +96,14 @@ const ProductionPlanTable: React.FC<ProductionPlanTableProps> = ({
         }).catch(() => { /* 設定を取得できなくても既定の列で表示する */ });
     }, []);
     const colCount = columns.length + 2; // 選択チェック列と操作列を加える
+
+    // 統合した計画をまとめて表示: 統合元の計画(統合済)を一覧から隠し、統合計画だけを表示する
+    const [groupMerged, setGroupMerged] = useState(() => localStorage.getItem(GROUP_MERGED_KEY) === '1');
+    const changeGroupMerged = (value: boolean) => {
+        setGroupMerged(value);
+        localStorage.setItem(GROUP_MERGED_KEY, value ? '1' : '0');
+    };
+    const plans = groupMerged ? allPlans.filter(p => !p.merged_into) : allPlans;
 
     const selectablePlans = plans.filter(isSelectable);
     const allChecked = selectablePlans.length > 0 && selectablePlans.every(p => selectedIds.has(p.id));
@@ -237,6 +247,13 @@ const ProductionPlanTable: React.FC<ProductionPlanTableProps> = ({
                     {bulkLoading ? '引当中...' : `チェックした計画をまとめて引当（${selectedIds.size}件）`}
                 </button>
                 <span className="small text-muted">{t('在庫の多い倉庫から未引当分を引き当てます。倉庫・数量・ラインを指定する場合は各計画の「② 部品引当」から行ってください。')}</span>
+                <div className="form-check form-switch ms-auto mb-0 text-nowrap">
+                    <input
+                        className="form-check-input" type="checkbox" role="switch" id="plan-group-merged"
+                        checked={groupMerged} onChange={e => changeGroupMerged(e.target.checked)}
+                    />
+                    <label className="form-check-label small" htmlFor="plan-group-merged">統合した計画をまとめて表示</label>
+                </div>
             </div>
             <Modal isOpen={!!bulkError || !!bulkResults} onClose={onCloseBulkResults} maxWidth="640px">
                 <div className="p-3">
