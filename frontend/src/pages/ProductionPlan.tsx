@@ -12,6 +12,7 @@ import ProductionPlanMaterialsModal from './production/ProductionPlanMaterialsMo
 import ProductionPlanAdditionalIssueModal from './production/ProductionPlanAdditionalIssueModal';
 import ProductionPlanIntermediatesModal from './production/ProductionPlanIntermediatesModal';
 import ProductionPlanBulkConfirmModal from './production/ProductionPlanBulkConfirmModal';
+import DeadlineAllocationModal from './production/DeadlineAllocationModal';
 import ProductionPlanMergeModal from './production/ProductionPlanMergeModal';
 
 type PlanModalState = { isOpen: boolean; plan: ProductionPlanType | null };
@@ -39,6 +40,7 @@ const ProductionPlan: React.FC = () => {
     // 一覧での引当状況の表示と、チェックした計画のまとめ引当
     const [overviews, setOverviews] = useState<Record<string, PlanAllocationOverview>>({});
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [deadlineModalOpen, setDeadlineModalOpen] = useState(false);
     const [bulkLoading, setBulkLoading] = useState(false);
     const [bulkResults, setBulkResults] = useState<BulkAllocationResult[] | null>(null);
     const [bulkError, setBulkError] = useState<string | null>(null);
@@ -153,6 +155,17 @@ const ProductionPlan: React.FC = () => {
                 onFilterChange={handleFilterChange}
                 onSearch={handleSearch}
                 onClear={handleClearSearch}
+            />
+
+            <div className="d-flex justify-content-end mb-2">
+                <button type="button" className="btn btn-primary btn-sm fw-bold" onClick={() => setDeadlineModalOpen(true)}>
+                    納期順に自動引当
+                </button>
+            </div>
+            <DeadlineAllocationModal
+                isOpen={deadlineModalOpen}
+                onClose={() => setDeadlineModalOpen(false)}
+                onAllocated={handleSearch}
             />
 
             <ProductionPlanTable 
