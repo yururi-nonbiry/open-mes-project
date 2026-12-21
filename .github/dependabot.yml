@@ -24,8 +24,18 @@ updates:
       - /reverse-proxy_prod
     schedule:
       interval: weekly
+    # メジャー更新(Python 3.x→3.y、Postgres 15→16 など)は影響が大きいので自動では提案しない。手動で判断する
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      docker-base-images:
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
