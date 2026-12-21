@@ -218,7 +218,7 @@ const ProductionPlanTable: React.FC<ProductionPlanTableProps> = ({
                                     {slot('allocate', isMergedSource ? null : (
                                         <button type="button" className={btn + 'btn-primary fw-bold'} onClick={() => onAllocate(plan)}>{t('② 部品引当')}</button>
                                     ))}
-                                    {slot('intermediates', isMergedSource ? null : (
+                                    {slot('intermediates', isMergedSource || plan.expand_intermediates ? null : (
                                         <button type="button" className={btn + 'btn-outline-secondary'} onClick={() => onIntermediates(plan)}>
                                             中間品
                                             {!!plan.pending_intermediate_count && ['PENDING', 'IN_PROGRESS'].includes(plan.status) && (
