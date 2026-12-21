@@ -1,5 +1,8 @@
 # 公式のNode.jsランタイムを親イメージとして使用します
-FROM node:24-alpine
+FROM node:24.24.0-alpine3.25
+
+# Alpineのパッケージ(busybox等)をベースイメージ作成後の修正版に更新します
+RUN apk upgrade --no-cache
 
 # コンテナ内の作業ディレクトリを設定します
 WORKDIR /app

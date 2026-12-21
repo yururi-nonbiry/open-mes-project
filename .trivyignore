@@ -1,0 +1,5 @@
+# Trivy の検出のうち、対応不要と判断したもの。理由を必ず書くこと。
+
+# backend: pip が同梱する SBOM(pip/_vendor/bom.cdx.json)に setuptools 70.3.0 の記載があるだけで、
+# 実体は含まれない(実際に入っている setuptools は 84.x)。誤検知。
+CVE-2025-47273

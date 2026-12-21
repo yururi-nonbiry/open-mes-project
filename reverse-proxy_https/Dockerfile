@@ -1,7 +1,7 @@
-FROM nginx:latest
+FROM nginx:1.30.9
 
 # opensslをインストール
-RUN apt-get update && apt-get install -y openssl curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y && apt-get install -y openssl curl && rm -rf /var/lib/apt/lists/*
 
 # 起動スクリプトをコピー
 COPY ./entrypoint.sh /entrypoint.sh

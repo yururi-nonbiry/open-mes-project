@@ -1,8 +1,8 @@
 name: Docker image scan
 
 # Dockerイメージ(ベースイメージのOSパッケージ含む)をTrivyでスキャンする。
-# 最初はノイズ確認のため「報告のみ」(失敗させない)。結果は Security タブに出る。
-# 厳しくする場合は trivy-action の exit-code を "1" にする。
+# 修正版のある CRITICAL/HIGH が見つかったらジョブを失敗させる。結果は Security タブにも出る。
+# 対応不要と判断した検出は .trivyignore に理由付きで書く。
 on:
   schedule:
     - cron: "0 1 * * 1" # 毎週月曜 10:00 JST
@@ -47,10 +47,14 @@ jobs:
           output: trivy-${{ matrix.name }}.sarif
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: "0"
+          trivyignores: .trivyignore
+          # frontend(開発用イメージ)のnpm自身が同梱するnode-tar。修正版(tar 8系)を含むnpmがまだ無く、
+          # npmがtarballを展開する処理でしか使われないため対象外にする。
+          skip-dirs: /usr/local/lib/node_modules/npm
+          exit-code: "1"
 
       - name: Upload to Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: trivy-${{ matrix.name }}.sarif
