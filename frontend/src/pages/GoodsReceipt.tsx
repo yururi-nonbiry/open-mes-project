@@ -30,10 +30,10 @@ const DEFAULT_SEARCH_FIELDS = [
 ];
 
 const STATUS_TABS = [
+  { value: '', label: 'すべて表示', badgeClass: 'status-tab-all' },
   { value: 'pending', label: '未入庫', badgeClass: 'status-tab-pending' },
   { value: 'partially_received', label: '一部入庫', badgeClass: 'status-tab-partial' },
   { value: 'fully_received', label: '全量入庫済み', badgeClass: 'status-tab-full' },
-  { value: '', label: 'すべて表示', badgeClass: 'status-tab-all' },
   { value: 'canceled', label: 'キャンセル', badgeClass: 'status-tab-canceled' },
 ];
 
@@ -48,10 +48,10 @@ const STATUS_FILTER_KEY = 'goodsReceipt.statusFilter';
 
 const loadSavedStatus = (): string => {
   const saved = localStorage.getItem(STATUS_FILTER_KEY);
-  return saved !== null && STATUS_TABS.some((t) => t.value === saved) ? saved : 'pending';
+  return saved !== null && STATUS_TABS.some((t) => t.value === saved) ? saved : '';
 };
 
-const defaultFilters = (dateDefaults: ScheduleDateDefaults, status = 'pending'): Record<string, string> => ({
+const defaultFilters = (dateDefaults: ScheduleDateDefaults, status = ''): Record<string, string> => ({
   status,
   ...(dateDefaults.from ? { expected_arrival_from: dateDefaults.from } : {}),
   ...(dateDefaults.to ? { expected_arrival_to: dateDefaults.to } : {}),
