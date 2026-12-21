@@ -10,6 +10,8 @@
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
+from base import feature_settings
+
 from .models import ProductionPlan
 from .services.allocation import release_open_allocations
 from .services.intermediates import (
@@ -21,12 +23,23 @@ from .services.intermediates import (
 from .services.materials import recalculate_required_quantities, snapshot_plan_materials
 
 
+def apply_child_plan_mode(plan):
+    """管理者設定に合わせて、新しい計画が中間品を展開するかを決める(計画ごとに選ぶ設定のときは計画の値のまま)。"""
+    mode = feature_settings.get_child_plan_mode()
+    if mode == "create":
+        plan.expand_intermediates = False
+    elif mode == "expand":
+        plan.expand_intermediates = True
+
+
 @receiver(pre_save, sender=ProductionPlan)
-def remember_bom_inputs(sender, instance, **kwargs):
+def remember_bom_inputs(sender, instance, raw=False, **kwargs):
+    if instance._state.adding and not raw and not getattr(instance, "_keep_expand_intermediates", False):
+        apply_child_plan_mode(instance)
     instance._previous_bom_inputs = None
     if not instance._state.adding:
         instance._previous_bom_inputs = (
-            sender.objects.filter(pk=instance.pk).values("product_id", "planned_quantity", "status").first()
+            sender.objects.filter(pk=instance.pk).values("product_id", "planned_quantity", "status", "expand_intermediates").first()
         )
 
 
@@ -44,7 +57,11 @@ def sync_plan_materials(sender, instance, created, raw=False, **kwargs):
     if previous is None:
         return
 
-    product_changed = previous["product_id"] != instance.product_id
+    # 展開の有無が変わると構成自体が別物になるため、製品が変わった場合と同じく所要部品を作り直す
+    product_changed = (
+        previous["product_id"] != instance.product_id
+        or previous["expand_intermediates"] != instance.expand_intermediates
+    )
     quantity_changed = previous["planned_quantity"] != instance.planned_quantity
     previous_required = None
     if product_changed or quantity_changed:

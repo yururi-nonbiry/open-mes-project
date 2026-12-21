@@ -8,6 +8,8 @@ import type { TermKey, Terms } from '../utils/terms';
 import scheduleDateDefaultsService, { offsetToDate } from '../services/scheduleDateDefaultsService';
 import pickingSearchFieldsService, { PICKING_SEARCH_FIELDS } from '../services/pickingSearchFieldsService';
 import type { PickingSearchField } from '../services/pickingSearchFieldsService';
+import childPlanModeService, { CHILD_PLAN_MODES } from '../services/childPlanModeService';
+import type { ChildPlanMode } from '../services/childPlanModeService';
 import { WORKFLOW_TRACKS } from '../config/navigationConfig';
 import { NavIcon } from '../components/NavIcon';
 import {
@@ -51,6 +53,8 @@ const FeatureSettings: React.FC = () => {
   // 入庫時のデフォルト棚番登録の確認(サーバー側に保存。全端末・全ユーザーに適用)
   const [confirmDefaultLocation, setConfirmDefaultLocation] = useState<boolean | null>(null);
   const [mergePlans, setMergePlans] = useState<boolean | null>(null);
+  const [childPlanMode, setChildPlanMode] = useState<ChildPlanMode | null>(null);
+  const [childPlanModeMessage, setChildPlanModeMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
   const [optionMessage, setOptionMessage] = useState<{ type: 'success' | 'danger'; text: string; target: 'location' | 'merge' } | null>(null);
 
   // 入庫・出庫の予定日フィルタの初期値(今日からの相対日数。空欄=指定なし。サーバー側に保存)
@@ -186,6 +190,25 @@ const FeatureSettings: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    childPlanModeService.get().then(setChildPlanMode);
+  }, []);
+
+  const handleChildPlanModeChange = async (mode: ChildPlanMode) => {
+    setChildPlanModeMessage(null);
+    try {
+      const result = await childPlanModeService.update(mode);
+      setChildPlanMode(result.mode);
+      const label = CHILD_PLAN_MODES.find((m) => m.value === result.mode)?.label ?? result.mode;
+      setChildPlanModeMessage({ type: 'success', text: `中間品の小計画の扱いを「${label}」にしました。新しく作る計画から適用されます。` });
+    } catch (err) {
+      setChildPlanModeMessage({
+        type: 'danger',
+        text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
+      });
+    }
+  };
+
   const handleMergePlansChange = async (enabled: boolean) => {
     setOptionMessage(null);
     try {
@@ -295,6 +318,38 @@ const FeatureSettings: React.FC = () => {
             {optionMessage?.target === 'location' && (
               <div className={`alert alert-${optionMessage.type} mt-3 mb-0 py-2`} role="alert">
                 {optionMessage.text}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="card shadow-sm mb-4">
+          <div className="card-body">
+            <h5 className="fw-bold mb-2">中間品の小計画</h5>
+            <p className="text-muted small mb-3">
+              生産計画で中間品を使うときに、中間品ごとの小計画（子計画）を作るかを選びます。
+              この設定は新しく作る計画から適用され、すでにある計画は変わりません。
+            </p>
+            {CHILD_PLAN_MODES.map((m) => (
+              <div className="form-check mb-2" key={m.value}>
+                <input
+                  className="form-check-input"
+                  type="radio"
+                  name="child-plan-mode"
+                  id={`child-plan-mode-${m.value}`}
+                  checked={childPlanMode === m.value}
+                  disabled={childPlanMode === null}
+                  onChange={() => handleChildPlanModeChange(m.value)}
+                />
+                <label className="form-check-label" htmlFor={`child-plan-mode-${m.value}`}>
+                  <span className="fw-bold">{m.label}</span>
+                  <span className="d-block text-muted small">{m.description}</span>
+                </label>
+              </div>
+            ))}
+            {childPlanModeMessage && (
+              <div className={`alert alert-${childPlanModeMessage.type} mt-3 mb-0 py-2`} role="alert">
+                {childPlanModeMessage.text}
               </div>
             )}
           </div>

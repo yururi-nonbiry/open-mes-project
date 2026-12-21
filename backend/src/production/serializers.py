@@ -1,6 +1,7 @@
 from django.conf import settings
 from rest_framework import serializers
 
+from base import feature_settings
 from base.feature_settings import apply_terms, lazy_terms
 from master.models import Item, StockPurpose, Warehouse, WorkCenter
 
@@ -78,6 +79,7 @@ class ProductionPlanSerializer(serializers.ModelSerializer):
             "line",
             "child_plan_count",
             "pending_intermediate_count",
+            "expand_intermediates",  # 中間品の子計画を作らず、材料まで展開して所要部品にする
             "has_bom",
             "finished_goods_warehouse",  # 完成品の入庫倉庫 (読み取り専用)
             "finished_goods_location",  # 完成品の入庫棚番 (読み取り専用)
@@ -152,6 +154,34 @@ class ProductionPlanSerializer(serializers.ModelSerializer):
                         {"planned_quantity": apply_terms("部品の引当がある生産計画の数量は減らせません。先に引当を解除してください。")}
                     )
 
+        if (
+            self.instance
+            and "expand_intermediates" in data
+            and data["expand_intermediates"] != self.instance.expand_intermediates
+            and feature_settings.get_child_plan_mode() != "per_plan"
+        ):
+            raise serializers.ValidationError(
+                {"expand_intermediates": "中間品の子計画を作るかは、システム設定で計画ごとに選ぶ設定のときだけ変更できます。"}
+            )
+        # 中間品を展開するかを変えると所要部品を作り直すため、引当や子計画が残っている計画では変更させない
+        if (
+            self.instance
+            and "expand_intermediates" in data
+            and data["expand_intermediates"] != self.instance.expand_intermediates
+        ):
+            if normal_allocations(self.instance.material_allocations.all()).exists():
+                raise serializers.ValidationError(
+                    {
+                        "expand_intermediates": apply_terms(
+                            "部品の引当がある生産計画は中間品の展開を変更できません。先に引当を解除してください。"
+                        )
+                    }
+                )
+            if self.instance.child_plans.filter(status__in=("PENDING", "IN_PROGRESS", "ON_HOLD")).exists():
+                raise serializers.ValidationError(
+                    {"expand_intermediates": "中間品の子計画がある生産計画は中間品の展開を変更できません。"}
+                )
+
         # 用途を変えると使う在庫が変わるため、引当が残っている計画では変更させない
         if self.instance and "purpose_rel" in data and data["purpose_rel"] != self.instance.purpose_rel:
             if normal_allocations(self.instance.material_allocations.all()).exists():
@@ -172,7 +202,7 @@ class ProductionPlanSerializer(serializers.ModelSerializer):
     # 統合元の計画で変更できる項目(それ以外は統合計画で扱う)
     MERGED_SOURCE_EDITABLE_FIELDS = ("remarks",)
     # 統合計画で変更できない項目(元計画の品番・用途・数量を合算した計画のため)
-    MERGED_TARGET_LOCKED_FIELDS = ("product", "purpose_rel", "planned_quantity")
+    MERGED_TARGET_LOCKED_FIELDS = ("product", "purpose_rel", "planned_quantity", "expand_intermediates")
 
     def _validate_merge_restrictions(self, data):
         instance = self.instance

@@ -254,6 +254,32 @@
 | PP-INT-17 | 正常系 | 計画作成 | 先に始まる計画の所要20を子計画で賄う(子計画の終了は後の計画の開始より後)、在庫20 | 後の計画を作成 | 子計画なし、見込み20 | 他の計画の子計画はその計画専用とみなす |
 | PP-INT-18 | 正常系 | 計画作成 | 先に始まる計画の所要20に対し子計画が25 | 後の計画を作成 | 見込み5、子計画は15 | 所要数を超える子計画の余りは見込みに数える |
 
+### 5.12 中間品の展開（小計画を作らない）（`services/materials.py`、`production/tests/test_intermediate_plans.py` の `ExpandIntermediatesTests`・`ChildPlanModeSettingTests`）
+
+構成は5.11と同じ。管理画面の設定（`child_plan_mode`: `create`=小計画を作る（既定）／`expand`=作らない／`per_plan`=計画ごとに選択）に従い、計画の `expand_intermediates` が決まる。`ExpandIntermediatesTests` は設定を `per_plan` にして実行する。
+
+| ケースID | 分類 | 対象 | 前提条件 | 手順・入力 | 期待結果 | 備考 |
+|---|---|---|---|---|---|---|
+| PP-EXP-01 | 正常系 | 計画作成 | `expand_intermediates=true` | 計画数量10で作成 | 子計画なし。所要部品は材料1が10、材料2が60（中間品の行はなし） | 中間品×2 × 材料3個/中間品を展開 |
+| PP-EXP-02 | 正常系 | 計画作成 | 製品の直下にも材料2（1個） | 同上 | 材料2の所要は70（経路が違う同じ材料は合算） | |
+| PP-EXP-03 | 正常系 | 計画作成 | 中間品にBOMなし | 同上 | 中間品が20の部品としてそのまま残る | 展開できない中間品 |
+| PP-EXP-04 | 正常系 | `POST plans/{id}/allocate-materials/` | 材料2の在庫100 | 60を引当 | 200、在庫の引当数が60 | 完成品の計画で材料を引当 |
+| PP-EXP-05 | 正常系 | `POST plans/{id}/update-progress/` | - | 進行中→完了（良品10） | 200、完成品の在庫10、子計画なし | 作業進捗も完成品の計画だけ |
+| PP-EXP-06 | 異常系 | `POST plans/{id}/arrange-intermediates/` | 展開する計画 | CHILD_PLAN | 400、子計画は作られない | |
+| PP-EXP-07 | 正常系 | `PATCH plans/{id}/` | 展開する計画 | 計画数量を20に変更 | 材料2の所要は120、子計画なし | |
+| PP-EXP-08 | 正常系 | `PATCH plans/{id}/` | 子計画ありの計画 | `expand_intermediates=true`（子計画あり→400、子計画を中止後→200） | 所要部品が材料まで展開し直される | 切替は引当・子計画がないときだけ |
+| PP-EXP-09 | 異常系 | `PATCH plans/{id}/` | 引当あり | `expand_intermediates=false` | 400 | |
+| PP-EXP-10 | 正常系 | 計画作成 | 指定なし | 計画作成 | `expand_intermediates=false`、子計画を作る | 既存の動きは変わらない |
+| PP-EXP-11 | 正常系 | 統合対象の検出 | 展開する計画A・Cと、しない計画B | `find_merge_groups` | A・BとA・Cは別グループ（A・Cだけが統合対象） | |
+| PP-EXP-12 | 正常系 | 計画作成 | 設定=`create` | `expand_intermediates=true`で作成 | falseになり、子計画を作る | 設定が優先 |
+| PP-EXP-13 | 正常系 | 計画作成 | 設定=`expand` | 指定なしで作成 | trueになり、子計画なし・材料に展開 | |
+| PP-EXP-14 | 正常系 | 計画作成 | 設定=`per_plan` | 指定なしで作成 | falseで子計画を作る | |
+| PP-EXP-15 | 異常系 | `PATCH plans/{id}/` | 設定=`expand` | `expand_intermediates=true` | 400 | 計画ごとに選べるのは`per_plan`のときだけ |
+| PP-EXP-16 | 正常系 | 設定の変更 | 展開する既存計画 | 設定を`create`へ | 既存計画は変わらない | 新しい計画から適用 |
+| PP-EXP-SET-01 | 正常系 | `GET base/child-plan-mode/` | 未設定 | 取得 | `{"mode": "create"}` | |
+| PP-EXP-SET-02 | 正常系/異常系 | `PUT base/child-plan-mode/` | 管理者 | expand / per_plan / create、不正値 | 200で反映、不正値は400 | |
+| PP-EXP-SET-03 | 異常系 | `PUT base/child-plan-mode/` | 一般ユーザー | expand | 403、設定は変わらない | |
+
 ### 5.12 生産計画の用途（`ProductionPlan.purpose`、`production/tests/test_purpose_priority.py`）
 
 | ケースID | 分類 | 前提条件 | 入力 | 期待結果 | 備考 |

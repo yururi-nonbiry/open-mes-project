@@ -5,6 +5,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from master.calendar import WorkCalendar
+from base import feature_settings
+from inventory.models import Inventory
 from master.models import BillOfMaterial, Item
 
 from ..models import ProductionPlan, ProductionPlanMaterial
@@ -328,3 +330,177 @@ class IntermediatePlanMergeTests(IntermediatePlanBase):
             self.assertEqual(plan.status, "PENDING")
             self.assertEqual(ProductionPlan.objects.get(parent_plan=plan, status="PENDING").planned_quantity, quantity)
         self.assertFalse(ProductionPlan.objects.filter(parent_plan=merged, status="PENDING").exists())
+
+
+class ExpandIntermediatesTests(IntermediatePlanBase):
+    """PP-EXP-* : 中間品を材料まで展開し、子計画を作らずに完成品の計画で引当・進捗を行う。"""
+
+    def setUp(self):
+        super().setUp()
+        feature_settings.set_child_plan_mode("per_plan")  # 計画ごとに選ぶ設定(既定は子計画を作る)
+
+    def _expanded_plan(self, **kwargs):
+        kwargs.setdefault("planned_quantity", 10)
+        return self._plan(expand_intermediates=True, **kwargs)
+
+    def _allocate(self, plan, code, quantity):
+        url = reverse("production_api:production-plan-allocate-materials", args=[plan.id])
+        allocations = [{"part_number": code, "warehouse": "WH-A", "quantity_to_allocate": quantity}]
+        return self.client.post(url, {"allocations": allocations}, format="json")
+
+    def test_pp_exp_01_materials_expanded_without_child_plan(self):
+        """中間品(×2)は材料(3個/中間品)に展開され、子計画は作られない。"""
+        plan = self._expanded_plan()
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan).exists())
+        rows = {m.material_id: (m.quantity_per_unit, m.required_quantity) for m in plan.materials.all()}
+        self.assertEqual(
+            rows,
+            {self.material_item1.code: (1, 10), self.material_item2.code: (6, 60)},
+        )
+        self.assertFalse(plan.materials.filter(material_id=self.intermediate.code).exists())
+
+    def test_pp_exp_02_same_material_via_multiple_paths_is_summed(self):
+        """中間品の下と製品の直下に同じ材料があれば合算する。"""
+        BillOfMaterial.objects.create(product=self.product_item, material=self.material_item2, quantity=1)
+        plan = self._expanded_plan()
+        self.assertEqual(plan.materials.get(material_id=self.material_item2.code).required_quantity, 70)
+
+    def test_pp_exp_03_intermediate_without_bom_stays_as_part(self):
+        """BOMを持たない中間品は展開できないため、そのまま部品として残る。"""
+        BillOfMaterial.objects.filter(product=self.intermediate).delete()
+        plan = self._expanded_plan()
+        self.assertEqual(plan.materials.get(material_id=self.intermediate.code).required_quantity, 20)
+
+    def test_pp_exp_04_allocate_materials_on_the_finished_product_plan(self):
+        """材料を完成品の計画で引き当てられる。"""
+        stock = self.create_inventory(part_number=self.material_item2.code, quantity=100)
+        plan = self._expanded_plan()
+        response = self._allocate(plan, self.material_item2.code, 60)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        stock.refresh_from_db()
+        self.assertEqual(stock.reserved, 60)
+
+    def test_pp_exp_05_progress_and_completion_on_the_finished_product_plan(self):
+        """作業進捗の開始・完了を完成品の計画だけで行え、完成品の在庫が計上される。"""
+        plan = self._expanded_plan()
+        url = reverse("production_api:production-plan-update-progress", args=[plan.id])
+        response = self.client.post(url, {"status": "IN_PROGRESS"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        response = self.client.post(url, {"status": "COMPLETED", "good_quantity": 10}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        stock = Inventory.objects.get(part_number_rel_id=self.product_item.code)
+        self.assertEqual(stock.quantity, 10)
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan).exists())
+
+    def test_pp_exp_06_arrange_intermediates_rejected(self):
+        plan = self._expanded_plan()
+        response = self._arrange(plan, [{"material_code": self.intermediate.code, "method": "CHILD_PLAN"}])
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan).exists())
+
+    def test_pp_exp_07_quantity_change_recalculates_without_child_plan(self):
+        plan = self._expanded_plan()
+        url = reverse("production_api:production-plan-detail", args=[plan.id])
+        response = self.client.patch(url, {"planned_quantity": 20}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertEqual(plan.materials.get(material_id=self.material_item2.code).required_quantity, 120)
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan).exists())
+
+    def test_pp_exp_08_switch_flag_rebuilds_materials(self):
+        """展開の有無を切り替えると所要部品が作り直される(切替前は子計画あり)。"""
+        plan = self._plan(planned_quantity=10)
+        child = ProductionPlan.objects.get(parent_plan=plan)
+        url = reverse("production_api:production-plan-detail", args=[plan.id])
+        # 未着手でも子計画が残っている間は切り替えられない
+        response = self.client.patch(url, {"expand_intermediates": True}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        child.status = ProductionPlan.Status.CANCELLED
+        child.save()
+        response = self.client.patch(url, {"expand_intermediates": True}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertFalse(plan.materials.filter(material_id=self.intermediate.code).exists())
+        self.assertEqual(plan.materials.get(material_id=self.material_item2.code).required_quantity, 60)
+
+    def test_pp_exp_09_switch_rejected_with_allocation(self):
+        self.create_inventory(part_number=self.material_item2.code, quantity=100)
+        plan = self._expanded_plan()
+        self.assertEqual(self._allocate(plan, self.material_item2.code, 10).status_code, status.HTTP_200_OK)
+        url = reverse("production_api:production-plan-detail", args=[plan.id])
+        response = self.client.patch(url, {"expand_intermediates": False}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_pp_exp_10_default_off_keeps_child_plan_behavior(self):
+        plan = self._plan(planned_quantity=10)
+        self.assertFalse(plan.expand_intermediates)
+        self.assertTrue(ProductionPlan.objects.filter(parent_plan=plan).exists())
+
+    def test_pp_exp_11_merge_groups_separate_expanded_plans(self):
+        """展開する計画としない計画は、同じ品番・用途でも統合の対象グループを分ける。"""
+        from ..services.merge import find_merge_groups
+
+        a = self._expanded_plan(plan_name="A")
+        b = self._plan(plan_name="B", planned_quantity=10)
+        self.assertEqual(find_merge_groups([a, b]), [])
+        c = self._expanded_plan(plan_name="C")
+        self.assertEqual(len(find_merge_groups([a, b, c])), 1)
+
+    def test_pp_exp_12_mode_create_ignores_flag(self):
+        """設定が「子計画を作る」のときは、計画の指定にかかわらず子計画を作る。"""
+        feature_settings.set_child_plan_mode("create")
+        plan = self._expanded_plan()
+        self.assertFalse(plan.expand_intermediates)
+        self.assertTrue(ProductionPlan.objects.filter(parent_plan=plan).exists())
+
+    def test_pp_exp_13_mode_expand_applies_to_every_new_plan(self):
+        """設定が「子計画を作らない」のときは、指定がなくても展開する。"""
+        feature_settings.set_child_plan_mode("expand")
+        plan = self._plan(planned_quantity=10)
+        self.assertTrue(plan.expand_intermediates)
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan).exists())
+        self.assertEqual(plan.materials.get(material_id=self.material_item2.code).required_quantity, 60)
+
+    def test_pp_exp_14_per_plan_default_creates_child_plans(self):
+        plan = self._plan(planned_quantity=10)
+        self.assertFalse(plan.expand_intermediates)
+        self.assertTrue(ProductionPlan.objects.filter(parent_plan=plan).exists())
+
+    def test_pp_exp_15_flag_change_rejected_unless_per_plan(self):
+        plan = self._plan(planned_quantity=10)
+        feature_settings.set_child_plan_mode("expand")
+        url = reverse("production_api:production-plan-detail", args=[plan.id])
+        response = self.client.patch(url, {"expand_intermediates": True}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_pp_exp_16_mode_change_keeps_existing_plans(self):
+        plan = self._expanded_plan()
+        feature_settings.set_child_plan_mode("create")
+        plan.refresh_from_db()
+        self.assertTrue(plan.expand_intermediates)
+        self.assertFalse(plan.materials.filter(material_id=self.intermediate.code).exists())
+
+
+class ChildPlanModeSettingTests(ProductionAPITestBase):
+    """PP-EXP-SET-* : 管理画面の設定 (GET/PUT base/child-plan-mode/)。"""
+
+    URL = "/api/base/child-plan-mode/"
+
+    def test_pp_exp_set_01_default_is_create(self):
+        response = self.client.get(self.URL)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"mode": "create"})
+
+    def test_pp_exp_set_02_admin_can_change_and_invalid_rejected(self):
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save()
+        for mode in ("expand", "per_plan", "create"):
+            response = self.client.put(self.URL, {"mode": mode}, format="json")
+            self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+            self.assertEqual(self.client.get(self.URL).data, {"mode": mode})
+        response = self.client.put(self.URL, {"mode": "bad"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_pp_exp_set_03_non_admin_cannot_change(self):
+        response = self.client.put(self.URL, {"mode": "expand"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(self.URL).data, {"mode": "create"})

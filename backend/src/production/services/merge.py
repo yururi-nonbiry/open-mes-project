@@ -67,8 +67,9 @@ def merge_blocker(plan):
 
 
 def _group_key(plan):
-    # 用途が違うと使う在庫が変わるため、同じ品番でも用途が違う計画は別グループにする
-    return (plan.product_id, plan.purpose or "")
+    # 用途が違うと使う在庫が変わるため、同じ品番でも用途が違う計画は別グループにする。
+    # 中間品を展開する計画としない計画は部品構成が別物のため、同じく別グループにする
+    return (plan.product_id, plan.purpose or "", plan.expand_intermediates)
 
 
 def find_merge_groups(plans):
@@ -118,17 +119,21 @@ def merge_plans(plans):
 
     first = plans[0]
     total = sum(p.planned_quantity for p in plans)
-    merged = ProductionPlan.objects.create(
+    merged = ProductionPlan(
         plan_name=f"統合 {first.product_id} ({len(plans)}件)",
         product_code=first.product_id,
         purpose=first.purpose,
         line=_common(p.line for p in plans),
+        # 元計画がすべて中間品を展開する計画のときだけ、統合計画も展開する(構成は元計画の所要部品の合算)
+        expand_intermediates=all(p.expand_intermediates for p in plans),
         planned_quantity=total,
         planned_start_datetime=min(p.planned_start_datetime for p in plans),
         planned_end_datetime=min(p.planned_end_datetime for p in plans),  # 納期は最も早いもの
         status=ProductionPlan.Status.PENDING,
         remarks="統合元: " + "、".join(p.plan_name for p in plans),
     )
+    merged._keep_expand_intermediates = True  # 管理者設定ではなく元計画の構成に合わせる
+    merged.save()
 
     # 所要部品は部品ごとに合算する(所要量は元計画の所要量の合計をそのまま使う)。
     # 計画の作成時にBOMマスターからコピーされた所要部品(保存シグナル)は、元計画の編集内容を反映するため作り直す。

@@ -218,7 +218,7 @@ def create_child_plan(parent, material, quantity, depth=0):
 
 def auto_arrange_intermediates(plan, depth=0):
     """見込みが足りない中間品について、不足分の子計画を作成する。作成した子計画のリストを返す。"""
-    if plan.status not in OPEN_STATUSES or depth >= MAX_ARRANGE_DEPTH:
+    if plan.status not in OPEN_STATUSES or depth >= MAX_ARRANGE_DEPTH or plan.expand_intermediates:
         return []
     created = []
     handled = set()
@@ -250,6 +250,8 @@ def arrange_intermediates_service(plan, decisions):
     """
     if plan.status not in OPEN_STATUSES:
         raise ValueError("未着手・進行中の生産計画だけ中間品を手配できます。")
+    if plan.expand_intermediates:
+        raise ValueError("中間品を展開する生産計画は、中間品を手配しません(材料を引き当てます)。")
     if not isinstance(decisions, list) or not decisions:
         raise ValueError("手配する中間品を指定してください。")
 

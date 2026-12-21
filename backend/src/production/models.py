@@ -81,6 +81,14 @@ class ProductionPlan(models.Model):
         verbose_name="統合先生産計画",
     )
 
+    # True の計画は、所要部品を中間品のBOMの下の材料まで展開して持ち、中間品の子計画は作らない。
+    # 材料の引当・ピッキングと作業進捗は、この計画だけで行う。
+    expand_intermediates = models.BooleanField(
+        default=False,
+        verbose_name="中間品を展開",
+        help_text="中間品の子計画を作らず、中間品を材料まで展開して所要部品にします。",
+    )
+
     production_plan = models.CharField(
         max_length=255,  # 参照する計画名などを想定
         null=True,

@@ -80,6 +80,8 @@ const ProductionPlanDetailModal: React.FC<ProductionPlanDetailModalProps> = ({
                         </div>
                         {message && <div className={`small mt-1 text-${message.type}`}>{message.text}</div>}
                     </dd>
+                    <dt className="col-sm-4">中間品の扱い:</dt>
+                    <dd className="col-sm-8">{plan.expand_intermediates ? '材料まで展開（小計画なし）' : '小計画を作る'}</dd>
                     <dt className="col-sm-4">計画数量:</dt><dd className="col-sm-8 text-end">{plan.planned_quantity}</dd>
                     <dt className="col-sm-4">計画開始日時:</dt><dd className="col-sm-8">{fullFormat(plan.planned_start_datetime)}</dd>
                     <dt className="col-sm-4">計画終了日時:</dt><dd className="col-sm-8">{fullFormat(plan.planned_end_datetime)}</dd>

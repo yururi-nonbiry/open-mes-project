@@ -82,6 +82,35 @@ class FeatureOptionsView(APIView):
         return Response(self._current())
 
 
+class ChildPlanModeView(APIView):
+    """
+    生産計画で中間品の子計画(小計画)を作るかの設定: create(作る) / expand(作らない) / per_plan(計画ごとに選ぶ)。
+    参照はログインユーザー全員、変更は管理者のみ。変更は新しく作る計画から適用し、既存の計画は変えない。
+    """
+
+    permission_classes = [IsAuthenticatedReadOrAdminWrite]
+
+    @staticmethod
+    def _current():
+        return {"mode": feature_settings.get_child_plan_mode()}
+
+    def get(self, request, *args, **kwargs):
+        return Response(self._current())
+
+    def put(self, request, *args, **kwargs):
+        mode = request.data.get("mode")
+        choices = feature_settings.CHILD_PLAN_MODE_CHOICES
+        if not isinstance(mode, str) or mode not in choices:
+            return error_response(f"mode は {', '.join(choices)} のいずれかで指定してください。")
+        feature_settings.set_child_plan_mode(mode)
+        log_event(
+            AccessLog.EventType.SETTINGS_CHANGED,
+            request,
+            detail={"setting": "child_plan_mode", "operation": "update", "value": mode},
+        )
+        return Response(self._current())
+
+
 class ScheduleDateDefaultsView(APIView):
     """
     入庫予定・出庫予定の期間フィルタの初期値(今日からの相対日数。null=指定なし)。

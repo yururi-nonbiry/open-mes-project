@@ -63,6 +63,27 @@ def set_feature_flag(name, enabled):
     _save_setting(name, "true" if enabled else "false")
 
 
+# 生産計画で中間品の子計画(小計画)を作るか。
+#   create:   すべての計画で子計画を作る(従来の動き)
+#   expand:   すべての計画で子計画を作らず、中間品を材料まで展開して完成品の計画で引当・進捗を行う
+#   per_plan: 計画ごとに選ぶ(計画の expand_intermediates。既定は子計画を作る)
+CHILD_PLAN_MODE_SETTING = "child_plan_mode"
+CHILD_PLAN_MODE_CHOICES = ("create", "expand", "per_plan")
+CHILD_PLAN_MODE_DEFAULT = "create"
+
+
+def get_child_plan_mode():
+    value = _active_value(CHILD_PLAN_MODE_SETTING)
+    value = value.strip() if value else None
+    return value if value in CHILD_PLAN_MODE_CHOICES else CHILD_PLAN_MODE_DEFAULT
+
+
+def set_child_plan_mode(mode):
+    if mode not in CHILD_PLAN_MODE_CHOICES:
+        raise KeyError(mode)
+    _save_setting(CHILD_PLAN_MODE_SETTING, mode)
+
+
 # 入庫予定・出庫予定の期間フィルタの初期値(今日からの相対日数)。空=指定なし。入庫・出庫で共通。
 SCHEDULE_DATE_FROM_OFFSET = "schedule_date_from_offset_days"
 SCHEDULE_DATE_TO_OFFSET = "schedule_date_to_offset_days"
