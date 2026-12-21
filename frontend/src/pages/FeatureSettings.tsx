@@ -56,6 +56,7 @@ const FeatureSettings: React.FC = () => {
   const [confirmDefaultLocation, setConfirmDefaultLocation] = useState<boolean | null>(null);
   const [mergePlans, setMergePlans] = useState<boolean | null>(null);
   const [childPlanMode, setChildPlanMode] = useState<ChildPlanMode | null>(null);
+  const [childPlanModeSaving, setChildPlanModeSaving] = useState(false);
   const [receiptCheckMode, setReceiptCheckMode] = useState<ReceiptLocationCheckMode | null>(null);
   const [receiptCheckMessage, setReceiptCheckMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
   const [childPlanModeMessage, setChildPlanModeMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
@@ -218,7 +219,9 @@ const FeatureSettings: React.FC = () => {
   };
 
   const handleChildPlanModeChange = async (mode: ChildPlanMode) => {
+    if (childPlanModeSaving) return;
     setChildPlanModeMessage(null);
+    setChildPlanModeSaving(true);
     try {
       const result = await childPlanModeService.update(mode);
       setChildPlanMode(result.mode);
@@ -236,6 +239,8 @@ const FeatureSettings: React.FC = () => {
         type: 'danger',
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
+    } finally {
+      setChildPlanModeSaving(false);
     }
   };
 
@@ -399,7 +404,7 @@ const FeatureSettings: React.FC = () => {
                   name="child-plan-mode"
                   id={`child-plan-mode-${m.value}`}
                   checked={childPlanMode === m.value}
-                  disabled={childPlanMode === null}
+                  disabled={childPlanMode === null || childPlanModeSaving}
                   onChange={() => handleChildPlanModeChange(m.value)}
                 />
                 <label className="form-check-label" htmlFor={`child-plan-mode-${m.value}`}>
@@ -408,6 +413,12 @@ const FeatureSettings: React.FC = () => {
                 </label>
               </div>
             ))}
+            {childPlanModeSaving && (
+              <div className="alert alert-info mt-3 mb-0 py-2 d-flex align-items-center" role="status">
+                <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+                設定を保存しています。未着手の既存計画を変更するため、計画が多いと時間がかかります。このままお待ちください。
+              </div>
+            )}
             {childPlanModeMessage && (
               <div className={`alert alert-${childPlanModeMessage.type} mt-3 mb-0 py-2`} role="alert">
                 {childPlanModeMessage.text}
