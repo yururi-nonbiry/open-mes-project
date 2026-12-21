@@ -1,0 +1,56 @@
+name: SBOM
+
+# 依存ライブラリ(pip / npm)のSBOM(CycloneDX JSON)を生成する。
+# - リリース公開時: 生成物をそのReleaseに添付する(バージョンごとの記録)
+# - 手動実行 / PR: Artifactsとして保存するのみ(gitにはコミットしない)
+# 依存の正本は requirements.txt と package-lock.json。SBOMはそこからの派生物。
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - backend/image/requirements.txt
+      - frontend/package-lock.json
+      - .github/workflows/sbom.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Releaseへ添付するため
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: SBOM (backend / pip)
+        run: |
+          pip install cyclonedx-bom
+          cyclonedx-py requirements backend/image/requirements.txt \
+            --of JSON -o sbom-backend.cdx.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: SBOM (frontend / npm)
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx --yes @cyclonedx/cyclonedx-npm --omit dev --ignore-npm-errors \
+            --output-format JSON --output-file ../sbom-frontend.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom-*.cdx.json
+
+      - name: Releaseへ添付
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" sbom-*.cdx.json --clobber
