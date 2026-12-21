@@ -39,6 +39,12 @@ const BULK_RESULT_META: Record<BulkAllocationResult['status'], { label: string; 
     error: { label: 'エラー', className: 'bg-danger' },
 };
 
+/** 構成・引当・操作列の各ボタン枠の幅(行ごとに揃える) */
+const ACTION_SLOT_WIDTH: Record<string, number> = {
+    materials: 104, allocate: 104, intermediates: 128, additional: 116, detail: 56, unmerge: 80,
+};
+const ACTION_COL_WIDTH = Object.values(ACTION_SLOT_WIDTH).reduce((a, b) => a + b, 0) + 4 * 6 + 24;
+
 /** 引当状況の列の表示 */
 const renderMaterialStatus = (overview: PlanAllocationOverview | undefined) => {
     if (!overview) return <span className="text-muted">—</span>;
@@ -195,41 +201,45 @@ const ProductionPlanTable: React.FC<ProductionPlanTableProps> = ({
                             {renderCell(plan, col.name, meta)}
                         </td>
                     ))}
-                    <td className="text-center text-nowrap sticky-action-col">
+                    <td className="text-nowrap sticky-action-col">
+                        {/* 各ボタンを固定幅の枠に入れ、行ごとに表示するボタンが違っても位置と幅を揃える */}
                         {/* 統合元(統合済み、および統合計画の完了で按分され完了になった計画)は統合計画で操作する */}
-                        {plan.status === 'MERGED' || plan.merged_into ? (
-                            <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onDetail(plan)}>
-                                詳細
-                            </button>
-                        ) : (<>
-                        <button type="button" className="btn btn-sm btn-outline-primary fw-bold" onClick={() => onMaterials(plan)}>
-                            {t('① 部品構成')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-primary fw-bold ms-1" onClick={() => onAllocate(plan)}>
-                            {t('② 部品引当')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-outline-secondary ms-1" onClick={() => onIntermediates(plan)}>
-                            中間品
-                            {!!plan.pending_intermediate_count && ['PENDING', 'IN_PROGRESS'].includes(plan.status) && (
-                                <span className="badge bg-warning text-dark ms-1" title="子計画を立てるか在庫を使うかが未決定の中間品">
-                                    要判断 {plan.pending_intermediate_count}
-                                </span>
-                            )}
-                        </button>
-                        {!['COMPLETED', 'CANCELLED'].includes(plan.status) && (
-                            <button type="button" className="btn btn-sm btn-outline-secondary ms-1" onClick={() => onAdditionalIssue(plan)}>
-                                {t('追加ピッキング')}
-                            </button>
-                        )}
-                        <button type="button" className="btn btn-sm btn-outline-secondary ms-1" onClick={() => onDetail(plan)}>
-                            詳細
-                        </button>
-                        {!!plan.merged_plan_count && plan.status === 'PENDING' && (
-                            <button type="button" className="btn btn-sm btn-outline-danger ms-1" onClick={() => onUnmerge(plan)}>
-                                統合解除
-                            </button>
-                        )}
-                        </>)}
+                        {(() => {
+                            const isMergedSource = plan.status === 'MERGED' || !!plan.merged_into;
+                            const slot = (key: string, node: React.ReactNode) => (
+                                <div key={key} style={{ width: ACTION_SLOT_WIDTH[key] }}>{node}</div>
+                            );
+                            const btn = 'btn btn-sm w-100 ';
+                            return (
+                                <div className="d-flex justify-content-center gap-1">
+                                    {slot('materials', isMergedSource ? null : (
+                                        <button type="button" className={btn + 'btn-outline-primary fw-bold'} onClick={() => onMaterials(plan)}>{t('① 部品構成')}</button>
+                                    ))}
+                                    {slot('allocate', isMergedSource ? null : (
+                                        <button type="button" className={btn + 'btn-primary fw-bold'} onClick={() => onAllocate(plan)}>{t('② 部品引当')}</button>
+                                    ))}
+                                    {slot('intermediates', isMergedSource ? null : (
+                                        <button type="button" className={btn + 'btn-outline-secondary'} onClick={() => onIntermediates(plan)}>
+                                            中間品
+                                            {!!plan.pending_intermediate_count && ['PENDING', 'IN_PROGRESS'].includes(plan.status) && (
+                                                <span className="badge bg-warning text-dark ms-1" title="子計画を立てるか在庫を使うかが未決定の中間品">
+                                                    要判断 {plan.pending_intermediate_count}
+                                                </span>
+                                            )}
+                                        </button>
+                                    ))}
+                                    {slot('additional', !isMergedSource && !['COMPLETED', 'CANCELLED'].includes(plan.status) ? (
+                                        <button type="button" className={btn + 'btn-outline-secondary'} onClick={() => onAdditionalIssue(plan)}>{t('追加ピッキング')}</button>
+                                    ) : null)}
+                                    {slot('detail', (
+                                        <button type="button" className={btn + 'btn-outline-secondary'} onClick={() => onDetail(plan)}>詳細</button>
+                                    ))}
+                                    {slot('unmerge', !isMergedSource && !!plan.merged_plan_count && plan.status === 'PENDING' ? (
+                                        <button type="button" className={btn + 'btn-outline-danger'} onClick={() => onUnmerge(plan)}>統合解除</button>
+                                    ) : null)}
+                                </div>
+                            );
+                        })()}
                     </td>
                 </tr>
             );
@@ -294,7 +304,7 @@ const ProductionPlanTable: React.FC<ProductionPlanTableProps> = ({
                                     {col.name === 'material_status' ? t(col.title) : col.title}
                                 </th>
                             ))}
-                            <th className="text-center sticky-action-col" style={{ width: '360px' }}>構成・引当・操作</th>
+                            <th className="text-center sticky-action-col" style={{ width: ACTION_COL_WIDTH }}>構成・引当・操作</th>
                         </tr>
                     </thead>
                     <tbody>{renderBody()}</tbody>
