@@ -46,6 +46,8 @@ jobs:
           format: sarif
           output: trivy-${{ matrix.name }}.sarif
           severity: CRITICAL,HIGH
+          # SARIF形式ではこれを true にしないと severity が無視され、Medium/Low でも失敗・アラート化される
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           trivyignores: .trivyignore
           # frontend(開発用イメージ)のnpm自身が同梱するnode-tar。修正版(tar 8系)を含むnpmがまだ無く、
