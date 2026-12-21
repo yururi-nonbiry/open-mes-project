@@ -12,6 +12,7 @@ import { useDisplayColumns } from '../hooks/useDisplayColumns';
 import { useDefaultLocationConfirm } from '../hooks/useDefaultLocationConfirm';
 import DefaultLocationConfirmModal from '../components/inventory/DefaultLocationConfirmModal';
 import inventoryService from '../services/inventoryService';
+import type { ReceiptRecord } from '../services/inventoryService';
 import { NavIcon } from '../components/NavIcon';
 import './InventoryInquiry.css';
 import type { DisplaySetting, PurchaseOrderRow } from './types/listPage';
@@ -268,6 +269,81 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
     }
   };
 
+  // 入庫済みの数量修正・取消モーダル
+  const [fixOrder, setFixOrder] = useState<PurchaseOrderRow | null>(null);
+  const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
+  const [fixQuantities, setFixQuantities] = useState<Record<string, string>>({});
+  const [fixLoading, setFixLoading] = useState(false);
+  const [fixError, setFixError] = useState('');
+  const [fixSuccess, setFixSuccess] = useState('');
+
+  const loadReceipts = async (orderId: string) => {
+    setFixLoading(true);
+    try {
+      const list = await inventoryService.getReceiptsForOrder(orderId);
+      setReceipts(list);
+      setFixQuantities(Object.fromEntries(list.map(r => [r.id, String(r.received_quantity)])));
+      // 入庫済数量が変わるため、発注の最新の値を取り直す
+      const response = await authFetch(`/api/inventory/purchase-orders/${orderId}/`);
+      if (response.ok) setFixOrder(await response.json());
+    } catch (err) {
+      setFixError(err instanceof Error ? err.message : '入庫実績の取得に失敗しました。');
+    } finally {
+      setFixLoading(false);
+    }
+  };
+
+  const openFixModal = (order: PurchaseOrderRow) => {
+    setFixOrder(order);
+    setReceipts([]);
+    setFixError('');
+    setFixSuccess('');
+    loadReceipts(order.id);
+  };
+
+  const closeFixModal = () => {
+    setFixOrder(null);
+    fetchPurchaseOrders(); // 修正・取消を一覧へ反映する
+  };
+
+  const handleAdjustReceipt = async (receipt: ReceiptRecord) => {
+    const quantity = parseInt(fixQuantities[receipt.id] ?? '', 10);
+    if (isNaN(quantity) || quantity <= 0) {
+      setFixError('入庫数量は正の整数を入力してください。取り消す場合は「取消」を押してください。');
+      return;
+    }
+    if (quantity === receipt.received_quantity) {
+      setFixError('数量が変更されていません。');
+      return;
+    }
+    setFixError('');
+    setFixSuccess('');
+    setFixLoading(true);
+    try {
+      const result = await inventoryService.adjustReceiptQuantity(receipt.id, quantity);
+      setFixSuccess(result.message);
+      if (fixOrder) await loadReceipts(fixOrder.id);
+    } catch (err) {
+      setFixError(err instanceof ApiError ? err.message : '入庫数量の修正中に通信エラーが発生しました。');
+      setFixLoading(false);
+    }
+  };
+
+  const handleCancelReceipt = async (receipt: ReceiptRecord) => {
+    if (!window.confirm(`入庫数 ${receipt.received_quantity} の入庫を取り消します。在庫も同じ数だけ減ります。よろしいですか？`)) return;
+    setFixError('');
+    setFixSuccess('');
+    setFixLoading(true);
+    try {
+      const result = await inventoryService.cancelReceipt(receipt.id);
+      setFixSuccess(result.message);
+      if (fixOrder) await loadReceipts(fixOrder.id);
+    } catch (err) {
+      setFixError(err instanceof ApiError ? err.message : '入庫の取り消し中に通信エラーが発生しました。');
+      setFixLoading(false);
+    }
+  };
+
   // 納品記録モーダルの開閉
   const openDeliveryModal = (order: PurchaseOrderRow) => {
     setDeliveryModal({ isOpen: true, order, error: '', success: '' });
@@ -459,6 +535,16 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
             >
               納品記録
             </button>
+            {(order.received_quantity ?? 0) > 0 && order.status !== 'canceled' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary ms-1"
+                onClick={() => openFixModal(order)}
+                title="入庫済みの数量の修正、または入庫の取り消しを行います"
+              >
+                入庫修正・取消
+              </button>
+            )}
           </td>
         </tr>
       );
@@ -775,6 +861,51 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
 
       {/* デフォルト入庫棚番の登録確認 */}
       <DefaultLocationConfirmModal pending={defaultLocationConfirm.pending} onAnswer={defaultLocationConfirm.answer} />
+
+      {/* 入庫数の修正・取消ポップアップ */}
+      <Modal show={fixOrder !== null} onHide={closeFixModal} centered scrollable className="mes-clean-modal">
+        <Modal.Header closeButton className="mes-modal-header">
+          <Modal.Title className="mes-modal-title">入庫数の修正・取消</Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="mes-modal-body">
+          {fixOrder && (
+            <p className="mb-3">
+              <strong>{fixOrder.order_number}</strong> {fixOrder.product_name || fixOrder.item}
+              <br />
+              入庫済 / 発注数量: {fixOrder.received_quantity ?? 0} / {fixOrder.quantity}
+            </p>
+          )}
+          {fixLoading && receipts.length === 0 && <div className="text-center p-2"><Spinner animation="border" size="sm" /></div>}
+          {!fixLoading && receipts.length === 0 && <div className="text-muted mb-3">入庫実績がありません。</div>}
+          {receipts.map(r => (
+            <div key={r.id} className="border rounded p-2 mb-2">
+              <div className="small text-secondary mb-1">
+                {new Date(r.received_date).toLocaleString('ja-JP')}
+                {r.warehouse ? ` / ${r.warehouse}` : ''}{r.location ? ` / ${r.location}` : ''}
+                {r.operator_username ? ` / ${r.operator_username}` : ''}
+              </div>
+              <div className="input-group">
+                <input
+                  type="number"
+                  className="form-control text-end"
+                  min="1"
+                  value={fixQuantities[r.id] ?? ''}
+                  onChange={(e) => setFixQuantities(prev => ({ ...prev, [r.id]: e.target.value }))}
+                  disabled={fixLoading}
+                  aria-label="入庫数量"
+                />
+                <Button variant="primary" onClick={() => handleAdjustReceipt(r)} disabled={fixLoading}>数量を修正</Button>
+                <Button variant="outline-danger" onClick={() => handleCancelReceipt(r)} disabled={fixLoading}>取消</Button>
+              </div>
+            </div>
+          ))}
+          {fixError && <Alert variant="danger" className="mt-3 mb-0 py-2 small">{fixError}</Alert>}
+          {fixSuccess && <Alert variant="success" className="mt-3 mb-0 py-2 small fw-bold">{fixSuccess}</Alert>}
+        </Modal.Body>
+        <Modal.Footer className="mes-modal-footer">
+          <Button variant="outline-secondary" onClick={closeFixModal}>閉じる</Button>
+        </Modal.Footer>
+      </Modal>
 
       {/* 納品記録（受領メモ）の編集ポップアップ */}
       <Modal

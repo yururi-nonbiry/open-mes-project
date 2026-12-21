@@ -1,5 +1,6 @@
 import datetime
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, models, transaction
 from django.db.models import (
     F,
@@ -66,6 +67,38 @@ class ReceiptViewSet(
     serializer_class = ReceiptSerializer
     pagination_class = StandardResultsSetPagination
     permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        purchase_order = self.request.query_params.get("purchase_order")
+        if purchase_order:
+            try:
+                queryset = queryset.filter(purchase_order_id=purchase_order)
+            except (ValueError, DjangoValidationError):
+                return queryset.none()
+        return queryset
+
+    @action(detail=True, methods=["post"], url_path="adjust-quantity")
+    def adjust_quantity(self, request, pk=None):
+        """入庫数量を修正する。在庫・発注の入庫済数量・状態を連動して更新する。"""
+        try:
+            quantity = int(request.data.get("received_quantity"))
+        except (ValueError, TypeError):
+            return error_response("入庫数量は正の整数である必要があります。")
+        try:
+            po = services.adjust_receipt_quantity(pk, quantity, request.user)
+        except services.InventoryServiceError as e:
+            return error_response(e.message, e.status_code, code=getattr(e, "code", None))
+        return Response({"message": f"発注 {po.order_number} の入庫数量を修正しました。", "order_number": po.order_number})
+
+    @action(detail=True, methods=["post"], url_path="cancel")
+    def cancel(self, request, pk=None):
+        """入庫を取り消す。在庫を戻し、入庫実績を削除して発注を入庫前の状態へ戻す。"""
+        try:
+            po = services.cancel_receipt(pk, request.user)
+        except services.InventoryServiceError as e:
+            return error_response(e.message, e.status_code, code=getattr(e, "code", None))
+        return Response({"message": f"発注 {po.order_number} の入庫を取り消しました。", "order_number": po.order_number})
 
 
 class InventoryViewSet(IntegrityErrorAsBadRequestMixin, viewsets.ModelViewSet):
@@ -307,6 +340,9 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
             # 'receivable' はまだ入庫できる(残数量がある)未入庫・一部入庫の両方を検索対象とする
             elif search_status == "receivable":
                 filters &= Q(status__in=[PurchaseOrder.Status.PENDING, PurchaseOrder.Status.PARTIALLY_RECEIVED])
+            # 'active' はキャンセル以外のすべて(未入庫・一部入庫・入庫済み)
+            elif search_status == "active":
+                filters &= ~Q(status=PurchaseOrder.Status.CANCELED)
             else:
                 filters &= Q(status=search_status)
 

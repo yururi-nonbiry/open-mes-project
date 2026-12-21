@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { applyShelfInput } from '../../utils/shelfQr';
 import authFetch, { ApiError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
+import type { ReceiptRecord } from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
 import { useScanMode } from '../../hooks/useScanMode';
 import { useScreenColumns } from '../../hooks/useScreenColumns';
@@ -39,6 +40,17 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
   const [dateFrom, setDateFrom] = useState(dateDefaults.from);
   const [dateTo, setDateTo] = useState(dateDefaults.to);
 
+  // 表示対象: 未入庫(入庫できるもの) / 全件(入庫済みを含む。キャンセルを除く)
+  const [listMode, setListMode] = useState<'receivable' | 'all'>('receivable');
+
+  // 入庫済みの数量修正・取消用
+  const [fixOrder, setFixOrder] = useState<PurchaseOrderRow | null>(null);
+  const [receipts, setReceipts] = useState<ReceiptRecord[]>([]);
+  const [fixQuantities, setFixQuantities] = useState<Record<string, string>>({});
+  const [fixLoading, setFixLoading] = useState(false);
+  const [fixError, setFixError] = useState('');
+  const [fixSuccess, setFixSuccess] = useState('');
+
   // State for pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -72,7 +84,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     if (dateFrom) params.append('search_expected_arrival_from', dateFrom);
     if (dateTo) params.append('search_expected_arrival_to', dateTo);
     params.append('page', String(currentPage));
-    params.append('search_status', 'receivable'); // 未入庫と、残数量のある一部入庫を対象にする
+    params.append('search_status', listMode === 'receivable' ? 'receivable' : 'active'); // 未入庫と、残数量のある一部入庫 / キャンセル以外の全件
     const apiUrl = `/api/inventory/purchase-orders/?${params.toString()}`;
 
     try {
@@ -90,7 +102,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     } finally {
       setIsLoading(false);
     }
-  }, [searchTerm, dateFrom, dateTo, currentPage]);
+  }, [searchTerm, dateFrom, dateTo, currentPage, listMode]);
 
   // Initial data fetch and on search term change (debounced)
   useEffect(() => {
@@ -239,6 +251,87 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     }
   };
 
+  const loadReceipts = useCallback(async (order: PurchaseOrderRow) => {
+    setFixLoading(true);
+    try {
+      const list = await inventoryService.getReceiptsForOrder(order.id);
+      setReceipts(list);
+      setFixQuantities(Object.fromEntries(list.map(r => [r.id, String(r.received_quantity)])));
+    } catch (err) {
+      setFixError(errorMessage(err));
+    } finally {
+      setFixLoading(false);
+    }
+  }, []);
+
+  const openFixForm = (order: PurchaseOrderRow) => {
+    setFixOrder(order);
+    setReceipts([]);
+    setFixError('');
+    setFixSuccess('');
+    loadReceipts(order);
+  };
+
+  const closeFixForm = () => {
+    setFixOrder(null);
+    fetchPurchaseOrders(); // 修正・取消を一覧へ反映する
+  };
+
+  const handleAdjustReceipt = async (receipt: ReceiptRecord) => {
+    const quantity = parseInt(fixQuantities[receipt.id] ?? '', 10);
+    if (isNaN(quantity) || quantity <= 0) {
+      setFixError('入庫数量は正の整数を入力してください。取り消す場合は「取消」を押してください。');
+      return;
+    }
+    if (quantity === receipt.received_quantity) {
+      setFixError('数量が変更されていません。');
+      return;
+    }
+    setFixError('');
+    setFixSuccess('');
+    setFixLoading(true);
+    try {
+      const result = await inventoryService.adjustReceiptQuantity(receipt.id, quantity);
+      setFixSuccess(result.message);
+      if (fixOrder) {
+        // 入庫済数量が変わるため、発注の最新の値を取り直す
+        await loadReceipts(fixOrder);
+        await refreshFixOrder(fixOrder.id);
+      }
+    } catch (err) {
+      setFixError(err instanceof ApiError ? err.message : '入庫数量の修正中に通信エラーが発生しました。');
+      setFixLoading(false);
+    }
+  };
+
+  const handleCancelReceipt = async (receipt: ReceiptRecord) => {
+    if (!window.confirm(`入庫数 ${receipt.received_quantity} の入庫を取り消します。在庫も同じ数だけ減ります。よろしいですか？`)) return;
+    setFixError('');
+    setFixSuccess('');
+    setFixLoading(true);
+    try {
+      const result = await inventoryService.cancelReceipt(receipt.id);
+      setFixSuccess(result.message);
+      if (fixOrder) {
+        await loadReceipts(fixOrder);
+        await refreshFixOrder(fixOrder.id);
+      }
+    } catch (err) {
+      setFixError(err instanceof ApiError ? err.message : '入庫の取り消し中に通信エラーが発生しました。');
+      setFixLoading(false);
+    }
+  };
+
+  // 修正画面に出している発注の最新状態を取得して差し替える
+  const refreshFixOrder = async (orderId: string) => {
+    try {
+      const response = await authFetch(`/api/inventory/purchase-orders/${orderId}/`);
+      if (response.ok) setFixOrder(await response.json());
+    } catch (err) {
+      console.error('Error refreshing purchase order:', err);
+    }
+  };
+
   const formatDate = (dateString: CellValue) => {
     if (!dateString) return 'N/A';
     return new Date(String(dateString)).toLocaleDateString('ja-JP');
@@ -258,7 +351,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
   const renderOrderList = () => {
     if (isLoading) return <div className="text-center p-3">検索中...</div>;
     if (error) return <div className="alert alert-danger">{error}</div>;
-    if (purchaseOrders.length === 0) return <div className="text-center p-3">該当する未入庫の予定がありません。</div>;
+    if (purchaseOrders.length === 0) return <div className="text-center p-3">該当する入庫予定がありません。</div>;
 
     return (
       <div className="list-group">
@@ -271,15 +364,67 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
             {bodyColumns.map(c => (
               <p key={c.name} className="mb-1">{c.title}: {fieldValue(order, c.name)}</p>
             ))}
-            <button
-              className="btn btn-primary btn-sm mt-2"
-              onClick={() => openReceiptForm(order)}
-              disabled={remainingOf(order) <= 0}
-            >
-              入庫処理
-            </button>
+            <div className="mt-2 d-flex gap-2 align-items-center">
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => openReceiptForm(order)}
+                disabled={remainingOf(order) <= 0}
+              >
+                入庫処理
+              </button>
+              {(order.received_quantity ?? 0) > 0 && (
+                <button className="btn btn-outline-secondary btn-sm" onClick={() => openFixForm(order)}>
+                  入庫数の修正・取消
+                </button>
+              )}
+              {remainingOf(order) <= 0 && <span className="badge bg-success">入庫済み</span>}
+            </div>
           </div>
         ))}
+      </div>
+    );
+  };
+
+  const renderFixForm = () => {
+    if (!fixOrder) return null;
+    return (
+      <div className="mobile-receipt-modal-overlay">
+        <div className="mobile-receipt-modal-content">
+          <div className="d-flex justify-content-between align-items-center">
+            <h4>入庫数の修正・取消</h4>
+            <button onClick={closeFixForm} className="btn-close" aria-label="閉じる"></button>
+          </div>
+          <hr />
+          <p className="mb-1"><strong>発注番号:</strong> {fixOrder.order_number}</p>
+          <p className="mb-1"><strong>品名:</strong> {fixOrder.product_name || fixOrder.item}</p>
+          <p><strong>入庫済 / 発注数量:</strong> {fixOrder.received_quantity ?? 0} / {fixOrder.quantity}</p>
+          {fixLoading && receipts.length === 0 && <div className="text-center p-2">読み込み中...</div>}
+          {!fixLoading && receipts.length === 0 && <div className="text-muted mb-3">入庫実績がありません。</div>}
+          {receipts.map(r => (
+            <div key={r.id} className="border rounded p-2 mb-2">
+              <div className="small text-secondary mb-1">
+                {new Date(r.received_date).toLocaleString('ja-JP')}
+                {r.warehouse ? ` / ${r.warehouse}` : ''}{r.location ? ` / ${r.location}` : ''}
+              </div>
+              <div className="input-group">
+                <input
+                  type="number"
+                  className="form-control text-end"
+                  min="1"
+                  value={fixQuantities[r.id] ?? ''}
+                  onChange={(e) => setFixQuantities(prev => ({ ...prev, [r.id]: e.target.value }))}
+                  disabled={fixLoading}
+                  aria-label="入庫数量"
+                />
+                <button type="button" className="btn btn-primary" onClick={() => handleAdjustReceipt(r)} disabled={fixLoading}>数量を修正</button>
+                <button type="button" className="btn btn-outline-danger" onClick={() => handleCancelReceipt(r)} disabled={fixLoading}>取消</button>
+              </div>
+            </div>
+          ))}
+          {fixError && <div className="alert alert-danger">{fixError}</div>}
+          {fixSuccess && <div className="alert alert-success">{fixSuccess}</div>}
+          <div className="d-grid mt-3"><button type="button" className="btn btn-secondary" onClick={closeFixForm}>閉じる</button></div>
+        </div>
       </div>
     );
   };
@@ -346,6 +491,10 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
           }} />
           <button className="btn btn-outline-secondary" type="button" onClick={() => startCameraScan((value: string) => { setSearchTerm(value); setCurrentPage(1); })} title="カメラでスキャン" aria-label="カメラでスキャン"><CameraIcon /></button>
         </div>
+        <div className="btn-group w-100 mt-2" role="group" aria-label="表示対象">
+          <button type="button" className={`btn btn-sm ${listMode === 'receivable' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setListMode('receivable'); setCurrentPage(1); }}>未入庫</button>
+          <button type="button" className={`btn btn-sm ${listMode === 'all' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setListMode('all'); setCurrentPage(1); }}>全件</button>
+        </div>
         <div className="row g-2 mt-1">
           <div className="col-6">
             <label htmlFor="receipt-date-from" className="form-label small mb-0">入荷予定日(開始)</label>
@@ -366,6 +515,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
         </div>
       )}
       {renderReceiptForm()}
+      {renderFixForm()}
 
       {/* デフォルト入庫棚番の登録確認 */}
       {defaultLocationConfirm && (

@@ -580,6 +580,93 @@ def receive_purchase_order(
         return po
 
 
+def _receipt_status(po):
+    if po.received_quantity <= 0:
+        return PurchaseOrder.Status.PENDING
+    if po.received_quantity >= (po.quantity or 0):
+        return PurchaseOrder.Status.FULLY_RECEIVED
+    return PurchaseOrder.Status.PARTIALLY_RECEIVED
+
+
+def _change_receipt_quantity(receipt_pk, new_quantity, user, cancel):
+    """
+    入庫実績の数量を new_quantity に変更する(cancel なら入庫を取り消して実績を削除する)。
+    在庫・発注の入庫済数量・状態を整合させ、差分を入出庫履歴に記録する。
+    """
+    label = "入庫取消" if cancel else "入庫数量修正"
+    with transaction.atomic():
+        try:
+            receipt = Receipt.objects.select_for_update().get(pk=receipt_pk)
+        except (Receipt.DoesNotExist, ValueError, ValidationError):
+            raise InventoryServiceError("指定された入庫実績が見つかりません。", status_code=404) from None
+        po = PurchaseOrder.objects.select_for_update().get(pk=receipt.purchase_order_id)
+        if po.status == PurchaseOrder.Status.CANCELED:
+            raise InventoryServiceError(f"発注 {po.order_number} はキャンセルされているため変更できません。")
+
+        old_quantity = receipt.received_quantity
+        diff = new_quantity - old_quantity
+        if diff == 0:
+            return po
+        if diff > 0 and po.received_quantity + diff > (po.quantity or 0):
+            raise InventoryServiceError(
+                f"修正後の入庫数量が発注数量({po.quantity})を超えます(残数量: {po.quantity - po.received_quantity})。"
+            )
+
+        warehouse, location, purpose = receipt.warehouse, receipt.location or "", receipt.purpose or None
+        if diff > 0:
+            inventory = get_or_create_locked_inventory(po.part_number, warehouse, location, purpose=purpose)
+            inventory.quantity += diff
+        else:
+            inventory = Inventory.objects.select_for_update().filter(
+                part_number_rel_id=po.part_number,
+                warehouse_rel_id=warehouse,
+                location=location,
+                purpose_rel_id=purpose,
+            ).first()
+            available = (inventory.quantity - inventory.reserved) if inventory else 0
+            if available < -diff:
+                raise InventoryServiceError(
+                    f"入庫先の棚({warehouse} / {location or '棚番なし'})の在庫が足りないため{label}できません"
+                    f"(引当を除く在庫: {available}, 戻す数量: {-diff})。移動・出庫・引当済みの場合は先に解消してください。"
+                )
+            inventory.quantity += diff
+        inventory.save()
+
+        StockMovement.objects.create(
+            part_number=po.part_number,
+            movement_type=StockMovement.MovementType.INCOMING if diff > 0 else StockMovement.MovementType.OUTGOING,
+            quantity=abs(diff),
+            warehouse=warehouse,
+            location=location,
+            purpose=purpose,
+            reference_document=f"PO: {po.order_number}",
+            description=f"発注番号 {po.order_number} の{label}: {old_quantity} -> {new_quantity}",
+            operator=_operator_or_none(user),
+        )
+
+        po.received_quantity += diff
+        po.status = _receipt_status(po)
+        po.save()
+        if cancel:
+            receipt.delete()
+        else:
+            receipt.received_quantity = new_quantity
+            receipt.save()
+        return po
+
+
+def adjust_receipt_quantity(receipt_pk, new_quantity, user):
+    """入庫実績の数量を修正する(在庫・発注の入庫済数量も同じだけ増減する)。"""
+    if new_quantity <= 0:
+        raise InventoryServiceError("入庫数量は正の整数である必要があります。取り消す場合は入庫取消を使用してください。")
+    return _change_receipt_quantity(receipt_pk, new_quantity, user, cancel=False)
+
+
+def cancel_receipt(receipt_pk, user):
+    """入庫を取り消す(在庫を戻し、入庫実績を削除して発注の入庫済数量・状態を戻す)。"""
+    return _change_receipt_quantity(receipt_pk, 0, user, cancel=True)
+
+
 def register_item_default_location(part_number, warehouse, location):
     """
     品番マスタのデフォルト入庫棚番が未登録の場合に限り、入庫した棚番(と未登録ならデフォルト倉庫)を登録する。

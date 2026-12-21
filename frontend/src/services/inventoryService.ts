@@ -20,6 +20,18 @@ export interface InventoryItem {
     [key: string]: string | number | boolean | undefined | null;
 }
 
+/** 入庫実績(入庫1回分) */
+export interface ReceiptRecord {
+    id: string;
+    purchase_order: string;
+    received_quantity: number;
+    received_date: string;
+    warehouse?: string | null;
+    location?: string | null;
+    purpose?: string | null;
+    operator_username?: string | null;
+}
+
 export interface SalesOrder {
     id: string;
     order_number: string;
@@ -211,6 +223,30 @@ const inventoryService = {
             { method: 'POST', body: JSON.stringify({ ...payload, ...extra }) },
             '入庫処理に失敗しました。'
         )),
+
+    /** 発注に紐づく入庫実績の一覧(新しい順)。 */
+    getReceiptsForOrder: async (purchaseOrderId: string): Promise<ReceiptRecord[]> => {
+        const response = await authFetch(`/api/inventory/receipts/?purchase_order=${encodeURIComponent(purchaseOrderId)}`);
+        await handleError(response, '入庫実績の取得に失敗しました。');
+        const data = await response.json();
+        return (data.results ?? data) as ReceiptRecord[];
+    },
+
+    /** 入庫実績の数量を修正する。失敗時は ApiError を送出する。 */
+    adjustReceiptQuantity: (receiptId: string, receivedQuantity: number) =>
+        apiRequest<{ message: string; order_number: string }>(
+            `/api/inventory/receipts/${receiptId}/adjust-quantity/`,
+            { method: 'POST', body: JSON.stringify({ received_quantity: receivedQuantity }) },
+            '入庫数量の修正に失敗しました。'
+        ),
+
+    /** 入庫を取り消す(在庫を戻し、入庫実績を削除する)。失敗時は ApiError を送出する。 */
+    cancelReceipt: (receiptId: string) =>
+        apiRequest<{ message: string; order_number: string }>(
+            `/api/inventory/receipts/${receiptId}/cancel/`,
+            { method: 'POST' },
+            '入庫の取り消しに失敗しました。'
+        ),
 
     /** 機能のON/OFF設定。取得に失敗した場合は確認しない(false)側に倒す。 */
     getFeatureOptions: async (): Promise<FeatureOptions> => {
