@@ -1,8 +1,8 @@
 # テスト実行レポート: production
 
-- 実行日時: 2026-12-21 11:46:28 JST
+- 実行日時: 2026-12-21 18:05:12 JST
 - 実行コマンド: `python manage.py test production --testrunner=testutils.report_runner.JsonReportDiscoverRunner --verbosity 2`
-- 実行時間: 135.091 秒
+- 実行時間: 141.196 秒
 - 総合結果: **OK**
 
 ## サマリー

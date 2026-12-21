@@ -404,7 +404,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
           <div key={order.id} className="list-group-item list-group-item-action">
             <div className="d-flex w-100 justify-content-between">
               {headingColumn && <h5 className="mb-1">{headingText(headingColumn, fieldValue(order, headingColumn.name))}</h5>}
-              {dateColumn && <small className="ms-auto">{dateColumn.title}: {formatDate(order.expected_arrival)}</small>}
+              {dateColumn && <small className="ms-auto">{dateColumn.title}: {formatDate(order.expected_arrival as CellValue)}</small>}
             </div>
             {bodyColumns.map(c => (
               <p key={c.name} className="mb-1">{c.title}: {fieldValue(order, c.name)}</p>

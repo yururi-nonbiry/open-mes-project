@@ -99,7 +99,7 @@ test('FE-GRM-01 未入庫の入庫予定が一覧に表示され、各項目(品
 test('FE-GRM-02 検索結果が0件の場合、メッセージが表示されること', async ({ page }) => {
   await openPage(page);
   await searchBox(page).fill('E2E-NOT-EXIST-ZZZ');
-  await expect(page.getByText('該当する未入庫の予定がありません。')).toBeVisible();
+  await expect(page.getByText('該当する入庫予定がありません。')).toBeVisible();
   await expect(items(page)).toHaveCount(0);
 });
 
@@ -143,8 +143,13 @@ test('FE-GRM-04 入庫フォームに初期値が表示され、入庫実行で�
     `発注 ${order.order_number} の入庫処理が正常に完了しました。`,
   );
   await expect(form(page)).toBeHidden();
-  // 入庫済みになった予定は未入庫の一覧から消える
-  await expect(page.getByText('該当する未入庫の予定がありません。')).toBeVisible();
+  // 一覧は既定で全件表示のため、入庫済みの予定は「入庫済み」の表示になり、入庫処理は押せなくなる
+  const done = items(page).filter({ hasText: order.order_number });
+  await expect(done.getByText('入庫済み', { exact: true })).toBeVisible();
+  await expect(done.getByRole('button', { name: '入庫処理' })).toBeDisabled();
+  // 「未入庫」に切り替えると一覧から消える
+  await page.getByRole('button', { name: '未入庫', exact: true }).click();
+  await expect(page.getByText('該当する入庫予定がありません。')).toBeVisible();
 
   const saved = await getPurchaseOrder(api, order.id);
   expect(saved.received_quantity).toBe(10);

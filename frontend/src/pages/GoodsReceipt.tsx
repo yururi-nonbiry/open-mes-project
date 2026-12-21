@@ -16,7 +16,7 @@ import inventoryService from '../services/inventoryService';
 import type { ReceiptRecord } from '../services/inventoryService';
 import { NavIcon } from '../components/NavIcon';
 import './InventoryInquiry.css';
-import type { DisplaySetting, PurchaseOrderRow } from './types/listPage';
+import type { CellValue, DisplaySetting, PurchaseOrderRow } from './types/listPage';
 import { t } from '../utils/terms';
 
 const NUMERIC_FIELDS = ['quantity', 'received_quantity', 'remaining_quantity', 'delivered_quantity'];
@@ -515,7 +515,7 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
           );
         }
 
-        const rawVal = order[fieldName];
+        const rawVal = order[fieldName] as CellValue;
         const isNumeric = NUMERIC_FIELDS.includes(fieldName);
         return (
           <td key={fieldName} className={isNumeric ? 'text-end fw-semibold' : ''}>

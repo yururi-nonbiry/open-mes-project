@@ -37,7 +37,7 @@ export interface PurchaseOrderRow {
   product_name?: string | null;
   delivery_date?: string | null;
   delivered_quantity?: number | null;
-  [key: string]: CellValue;
+  [key: string]: CellValue | { warehouse: string; location: string }[];
 }
 
 /** 入出庫履歴の1行 */

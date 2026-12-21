@@ -254,7 +254,7 @@
 | PP-INT-17 | 正常系 | 計画作成 | 先に始まる計画の所要20を子計画で賄う(子計画の終了は後の計画の開始より後)、在庫20 | 後の計画を作成 | 子計画なし、見込み20 | 他の計画の子計画はその計画専用とみなす |
 | PP-INT-18 | 正常系 | 計画作成 | 先に始まる計画の所要20に対し子計画が25 | 後の計画を作成 | 見込み5、子計画は15 | 所要数を超える子計画の余りは見込みに数える |
 
-### 5.12 中間品の展開（小計画を作らない）（`services/materials.py`、`production/tests/test_intermediate_plans.py` の `ExpandIntermediatesTests`・`ChildPlanModeSettingTests`）
+### 5.11a 中間品の展開（小計画を作らない）（`services/materials.py`、`production/tests/test_intermediate_plans.py` の `ExpandIntermediatesTests`・`ChildPlanModeSettingTests`）
 
 構成は5.11と同じ。管理画面の設定（`child_plan_mode`: `create`=小計画を作る（既定）／`expand`=作らない／`per_plan`=計画ごとに選択）に従い、計画の `expand_intermediates` が決まる。`ExpandIntermediatesTests` は設定を `per_plan` にして実行する。
 

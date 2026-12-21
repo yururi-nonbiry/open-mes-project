@@ -89,6 +89,16 @@
 | BASE-PKSEARCH-05 | 権限 | GET/PUT | 一般ユーザー | GETは200、PUTは403 |
 | BASE-PKSEARCH-06 | 権限 | GET | 未認証 | 401 |
 
+### スマホ入庫実行後の処理（`base/receipt-location-check/`、`base/tests/test_receipt_location_check.py`）
+
+| ID | 区分 | 対象 | 条件 | 期待結果 |
+|---|---|---|---|---|
+| BASE-RCPCHK-01 | 正常系 | GET | 未設定 | 200、`{"mode": "none"}`（そのまま入庫） |
+| BASE-RCPCHK-02 | 正常系 | PUT→GET | strict / warn / none | 200、保存した値が返る |
+| BASE-RCPCHK-03 | 異常系 | PUT | 未知の文字列・空文字・null・数値 | 400 |
+| BASE-RCPCHK-04 | 権限 | GET/PUT | 一般ユーザー | GETは200、PUTは403 |
+| BASE-RCPCHK-05 | 権限 | GET | 未認証 | 401 |
+
 ### モバイル画面の表示設定（`base/mobile-menu/`、`base/tests/test_mobile_menu.py`）
 
 スマホのホームとメニューに出す機能の表示・並び順（キー `goods_receipt` / `picking` / `goods_issue` / `location_transfer`）と、各画面の項目設定。

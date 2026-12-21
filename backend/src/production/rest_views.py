@@ -128,6 +128,8 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
         return (
             ProductionPlan.objects.all()
             .select_related("product", "parent_plan", "merged_into", "purpose_rel", "line_rel")
+            # 完成品の入庫先の初期値(品番のデフォルト入庫場所の主+追加)を行ごとに引かないようにする
+            .prefetch_related("product__extra_default_locations")
             # 件数はサブクエリで数える(1対多の結合を3つ重ねて Count(distinct) すると、行数の積に膨らんで遅くなる)
             .annotate(
                 pending_intermediate_count=_count_of(

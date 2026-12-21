@@ -227,7 +227,7 @@ class ProcessReceiptTests(InventoryAPITestBase):
             ).exists()
         )
 
-    def test_po_recv_10e_multiple_item_defaults_use_location_of_receiving_warehouse(self):
+    def test_po_recv_10g_multiple_item_defaults_use_location_of_receiving_warehouse(self):
         """デフォルト入庫場所が複数ある場合、入庫倉庫に合う場所(主→追加の順)を補う。"""
         from master.models import ItemDefaultLocation
 

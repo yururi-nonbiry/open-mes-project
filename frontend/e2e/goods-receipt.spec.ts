@@ -87,6 +87,8 @@ async function openPage(page: Page, tokens: Tokens = adminTokens) {
   await page.goto(PATH);
   await expect(page.getByRole('heading', { name: '入庫処置' })).toBeVisible();
   await clearArrivalFrom(page);
+  // 状態の既定は「すべて表示」。過去の実行で入庫済みになった予定が混ざらないよう、未入庫に絞る
+  await page.getByRole('button', { name: '未入庫', exact: true }).click();
   await expect(rows(page).first()).not.toHaveText('検索中...');
 }
 

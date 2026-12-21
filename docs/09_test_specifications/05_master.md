@@ -67,6 +67,10 @@
 | MST-ITEM-08 | 異常系 | `DELETE items/{id}/` | `UnitCost`から参照されている | 削除 | 400、`{"error": ...}`、DBに残存 | `ProtectedError`を`CustomSuccessMessageMixin.destroy`が捕捉 |
 | MST-ITEM-09 | 異常系 | `GET items/` | 未認証 | 呼び出し | 401 | |
 | MST-ITEM-TYPE-PLAN-01 | 異常系 | `PATCH items/{id}/` | 生産計画の製品・所要部品に使われている品目 | 製品→材料、材料→製品 | 400（材料→中間品のように使い方が変わらない変更は200） | 2026-11-27 追加。修正前はBOMの有無だけを確認していた |
+| MST-ITEM-DEFLOC-01 | 正常系 | `PATCH items/{id}/`・`GET items/` | 主(WH-A/A-01)と追加2件(WH-A/A-02、WH-B/B-01)を登録 | 登録・一覧取得 | 200、`default_locations` に主→追加の順で3件返る | 2026-12-21 追加 |
+| MST-ITEM-DEFLOC-02 | 正常系 | `PATCH items/{id}/` | 追加の入庫場所あり | `extra_default_locations` を送る／省略／空配列 | 送ると丸ごと置換、省略は変更なし、空配列で全削除 | |
+| MST-ITEM-DEFLOC-03 | 異常系 | `PATCH items/{id}/` | 主と同じ場所／存在しない倉庫／空白だけの棚番 | 追加として送る | いずれも400 | |
+| MST-ITEM-DEFLOC-04 | 正常系 | `POST items/` | 倉庫なし(null)の追加場所 | 作成 | 201、倉庫指定なしの場所として登録される | |
 
 #### 権限（`base.permissions.IsAuthenticatedCreateAdminChange`、`master/tests/test_permissions.py`）
 
