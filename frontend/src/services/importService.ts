@@ -1,7 +1,9 @@
 import authFetch, { handleError } from '../utils/api';
 
 /** データ管理画面で扱う1レコード(項目名 -> 値) */
-export type DataRecord = Record<string, string | number | boolean | null | undefined>;
+/** 品番マスターの追加のデフォルト入庫場所の1行 */
+export interface LocationListEntry { warehouse: string | null; location: string }
+export type DataRecord = Record<string, string | number | boolean | null | undefined | LocationListEntry[]>;
 
 const importService = {
     getList: async (url: string) => {

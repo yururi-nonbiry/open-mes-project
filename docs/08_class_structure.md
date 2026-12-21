@@ -45,6 +45,7 @@ class Item {
     +description: text
     +default_warehouse: string
     +default_location: string
+    +extra_default_locations: ItemDefaultLocation[]
     +provision_type: string
     +created_at: datetime
 }

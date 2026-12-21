@@ -493,13 +493,15 @@ def resolve_receipt_destination(po, warehouse, location):
 def item_default_location_for(item, warehouse):
     """
     品番マスタのデフォルト入庫棚番を、warehouse へ入庫する場合に使えるなら返す(使えなければ "")。
-    デフォルト入庫倉庫が登録済みで warehouse と異なる場合は、別倉庫の棚番になるため使わない。
+    登録が複数ある場合は、主(先頭)から順に最初に使えるものを返す。
+    倉庫が登録されている場所は、warehouse と異なる場合は別倉庫の棚番になるため使わない(倉庫の登録が無い場所は使える)。
     """
-    if item is None or not item.default_location:
+    if item is None:
         return ""
-    if item.default_warehouse and item.default_warehouse != warehouse:
-        return ""
-    return item.default_location
+    for entry in item.default_locations:
+        if not entry["warehouse"] or entry["warehouse"] == warehouse:
+            return entry["location"]
+    return ""
 
 
 def receive_purchase_order(
@@ -675,7 +677,7 @@ def register_item_default_location(part_number, warehouse, location):
     if not (part_number and location):
         return False
     item = Item.objects.filter(code=part_number).first()
-    if item is None or item.default_location:
+    if item is None or item.default_location or item.extra_default_locations.exists():
         return False
     item.default_location = location
     update_fields = ["default_location"]

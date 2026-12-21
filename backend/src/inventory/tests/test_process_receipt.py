@@ -227,6 +227,42 @@ class ProcessReceiptTests(InventoryAPITestBase):
             ).exists()
         )
 
+    def test_po_recv_10e_multiple_item_defaults_use_location_of_receiving_warehouse(self):
+        """デフォルト入庫場所が複数ある場合、入庫倉庫に合う場所(主→追加の順)を補う。"""
+        from master.models import ItemDefaultLocation
+
+        self.item1.default_warehouse = self.warehouse_a.warehouse_number
+        self.item1.default_location = "A-09"
+        self.item1.save()
+        ItemDefaultLocation.objects.create(item=self.item1, warehouse_rel=self.warehouse_b, location="B-09")
+        po = self.create_purchase_order(order_number="PO-108", quantity=5)
+        response = self.client.post(
+            self.url,
+            {"purchase_order_id": str(po.id), "received_quantity": 5, "warehouse": self.warehouse_b.warehouse_number},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Inventory.objects.filter(
+                part_number_rel_id=self.item1.code, warehouse_rel_id=self.warehouse_b.warehouse_number, location="B-09"
+            ).exists()
+        )
+
+    def test_po_recv_10f_list_exposes_item_default_locations(self):
+        from master.models import ItemDefaultLocation
+
+        self.item1.default_location = "A-09"
+        self.item1.save()
+        ItemDefaultLocation.objects.create(item=self.item1, warehouse_rel=self.warehouse_b, location="B-09")
+        po = self.create_purchase_order(order_number="PO-109", quantity=5)
+        data = self.client.get(reverse("inventory_api:purchaseorder-list")).data
+        rows = data["results"]
+        row = next(r for r in rows if r["order_number"] == "PO-109")
+        self.assertEqual(
+            row["item_default_locations"],
+            [{"warehouse": "", "location": "A-09"}, {"warehouse": self.warehouse_b.warehouse_number, "location": "B-09"}],
+        )
+
     def test_po_recv_10d_explicit_empty_location_means_no_shelf(self):
         """棚番を空欄で明示した場合は、発注・品番マスタの棚番で補わず棚番なしで入庫する。"""
         self.item1.default_location = "A-09"

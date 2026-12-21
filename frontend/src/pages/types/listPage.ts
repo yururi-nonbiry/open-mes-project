@@ -25,6 +25,8 @@ export interface PurchaseOrderRow {
   part_number?: string | null;
   item_default_location?: string | null;
   item_default_warehouse?: string | null;
+  /** 品番マスタのデフォルト入庫場所(主+追加)。品番なしは null */
+  item_default_locations?: { warehouse: string; location: string }[] | null;
   quantity?: number | null;
   received_quantity?: number | null;
   warehouse?: string | null;

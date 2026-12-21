@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Modal, Button, Form, Table, Spinner, Alert } from 'react-bootstrap';
 import { DATA_CONFIG, getDataTypeDisplayName, getFormFields, FormField } from '../../config/dataImportConfigs';
 import { NavIcon } from '../../components/NavIcon';
+import type { LocationListEntry } from '../../services/importService';
 import type { FormDataRecord, ImportModalConfig, ImportListData, DeleteTarget, RowRecord, ImportCsvResult } from './types';
 import { t } from '../../utils/terms';
 
@@ -26,6 +27,10 @@ const toDateTimeLocalValue = (val: unknown): string => {
 };
 
 const formatCellValue = (key: string, value: unknown): string => {
+    if (Array.isArray(value)) {
+        // 追加の入庫場所など(倉庫 / 棚番 のリスト)
+        return value.length === 0 ? '—' : value.map(v => `${v?.warehouse ? `${v.warehouse} / ` : ''}${v?.location ?? ''}`).join('、');
+    }
     if (value === null || value === undefined || value === '') return '—';
     if (key === 'item_type') {
         const map: Record<string, string> = {
@@ -58,6 +63,38 @@ const formatCellValue = (key: string, value: unknown): string => {
     return String(value);
 };
 
+/** 倉庫(任意)+棚番の行を追加・削除できる入力欄 */
+const LocationListEditor: React.FC<{ value: LocationListEntry[]; onChange: (list: LocationListEntry[]) => void }> = ({ value, onChange }) => {
+    const update = (index: number, patch: Partial<LocationListEntry>) =>
+        onChange(value.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    return (
+        <div>
+            {value.map((row, index) => (
+                <div className="d-flex gap-2 mb-2" key={index}>
+                    <Form.Control
+                        className="mes-modal-input"
+                        placeholder="倉庫番号（任意）"
+                        aria-label={`追加の入庫場所${index + 1}の倉庫`}
+                        value={row.warehouse ?? ''}
+                        onChange={e => update(index, { warehouse: e.target.value || null })}
+                    />
+                    <Form.Control
+                        className="mes-modal-input"
+                        placeholder="棚番"
+                        aria-label={`追加の入庫場所${index + 1}の棚番`}
+                        value={row.location}
+                        onChange={e => update(index, { location: e.target.value })}
+                    />
+                    <Button variant="outline-danger" size="sm" onClick={() => onChange(value.filter((_, i) => i !== index))}>削除</Button>
+                </div>
+            ))}
+            <Button variant="outline-primary" size="sm" onClick={() => onChange([...value, { warehouse: null, location: '' }])}>
+                ＋ 入庫場所を追加
+            </Button>
+        </div>
+    );
+};
+
 const GenericForm: React.FC<GenericFormProps> = ({ fields, formData, setFormData }) => (
     <Form>
         <div className="row g-3">
@@ -77,7 +114,12 @@ const GenericForm: React.FC<GenericFormProps> = ({ fields, formData, setFormData
                                     <span className="mes-field-badge optional">任意</span>
                                 )}
                             </Form.Label>
-                            {field.type === 'boolean' ? (
+                            {field.type === 'locationList' ? (
+                                <LocationListEditor
+                                    value={Array.isArray(rawVal) ? rawVal : []}
+                                    onChange={list => setFormData({ ...formData, [field.name]: list })}
+                                />
+                            ) : field.type === 'boolean' ? (
                                 <Form.Check
                                     type="checkbox"
                                     label={field.label}

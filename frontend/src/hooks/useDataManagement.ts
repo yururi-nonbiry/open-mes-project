@@ -74,6 +74,11 @@ export const useDataManagement = () => {
             for (const field of getFormFields(type)) {
                 const isTyped = field.type === 'number' || field.type === 'select' || field.type?.startsWith('date');
                 if (!field.required && isTyped && payload[field.name] === '') payload[field.name] = null;
+                // 入庫場所の一覧は、棚番が空の行(追加したまま未入力)を除いて送る
+                const value = payload[field.name];
+                if (field.type === 'locationList' && Array.isArray(value)) {
+                    payload[field.name] = value.filter(row => row.location.trim() !== '');
+                }
             }
             await importService.saveRecord(url, method, payload);
             return true;

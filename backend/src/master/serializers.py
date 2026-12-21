@@ -8,6 +8,7 @@ from .models import (
     BillOfMaterial,
     Customer,
     Item,
+    ItemDefaultLocation,
     StockPurpose,
     Supplier,
     UnitCost,
@@ -19,6 +20,28 @@ from .models import (
 )
 
 
+class ItemDefaultLocationSerializer(serializers.Serializer):
+    """追加のデフォルト入庫場所(倉庫番号+棚番)。倉庫は倉庫マスターに存在するものだけ。空欄の倉庫は倉庫指定なし。"""
+
+    warehouse = serializers.SlugRelatedField(
+        source="warehouse_rel",
+        slug_field="warehouse_number",
+        queryset=Warehouse.objects.all(),
+        allow_null=True,
+        required=False,
+    )
+    location = serializers.CharField(max_length=255)
+
+    def validate_location(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("棚番を入力してください。")
+        return value
+
+    def to_representation(self, instance):
+        return {"warehouse": instance.warehouse_rel_id or "", "location": instance.location}
+
+
 class ItemSerializer(serializers.ModelSerializer):
     # Override choice fields to return their display names for list views, as expected by the frontend.
     item_type = serializers.CharField(source="get_item_type_display", read_only=True)
@@ -26,6 +49,9 @@ class ItemSerializer(serializers.ModelSerializer):
 
     # デフォルト入庫倉庫は倉庫番号で返す
     default_warehouse = serializers.CharField(read_only=True, allow_null=True)
+    # 主+追加を合わせたデフォルト入庫場所の一覧と、追加分のみ(読み取り専用)
+    default_locations = serializers.ListField(read_only=True)
+    extra_default_locations = ItemDefaultLocationSerializer(many=True, read_only=True)
 
     class Meta:
         model = Item
@@ -38,6 +64,8 @@ class ItemSerializer(serializers.ModelSerializer):
             "unit",
             "default_warehouse",
             "default_location",
+            "default_locations",
+            "extra_default_locations",
             "provision_type",
             "lead_time_days",
             "created_at",
@@ -55,6 +83,9 @@ class ItemCreateUpdateSerializer(serializers.ModelSerializer):
         allow_null=True,
         required=False,
     )
+    # 主(default_warehouse/default_location)に加えて入庫できる場所。送ると追加分を丸ごと置き換える(省略時は変更しない)
+    extra_default_locations = ItemDefaultLocationSerializer(many=True, required=False)
+    default_locations = serializers.ListField(read_only=True)
 
     class Meta:
         model = Item
@@ -67,6 +98,8 @@ class ItemCreateUpdateSerializer(serializers.ModelSerializer):
             "unit",
             "default_warehouse",
             "default_location",
+            "extra_default_locations",
+            "default_locations",
             "provision_type",
             "lead_time_days",
         ]
@@ -78,6 +111,48 @@ class ItemCreateUpdateSerializer(serializers.ModelSerializer):
                 ],
             },
         }
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        extras = attrs.get("extra_default_locations")
+        if extras is not None:
+            if "default_warehouse_rel" in attrs:
+                primary_wh = attrs["default_warehouse_rel"].warehouse_number if attrs["default_warehouse_rel"] else ""
+            else:
+                primary_wh = (self.instance.default_warehouse or "") if self.instance else ""
+            primary_loc = attrs.get("default_location", self.instance.default_location if self.instance else None) or ""
+            seen = {(primary_wh, primary_loc)} if primary_loc else set()
+            for extra in extras:
+                wh = extra["warehouse_rel"].warehouse_number if extra.get("warehouse_rel") else ""
+                key = (wh, extra["location"])
+                if key in seen:
+                    raise serializers.ValidationError(
+                        {"extra_default_locations": f"デフォルト入庫場所「{wh or '倉庫指定なし'} / {extra['location']}」が重複しています。"}
+                    )
+                seen.add(key)
+        return attrs
+
+    @staticmethod
+    def _save_extras(item, extras):
+        item.extra_default_locations.all().delete()
+        ItemDefaultLocation.objects.bulk_create(
+            ItemDefaultLocation(item=item, warehouse_rel=e.get("warehouse_rel"), location=e["location"], sort_order=i)
+            for i, e in enumerate(extras)
+        )
+
+    def create(self, validated_data):
+        extras = validated_data.pop("extra_default_locations", None)
+        item = super().create(validated_data)
+        if extras:
+            self._save_extras(item, extras)
+        return item
+
+    def update(self, instance, validated_data):
+        extras = validated_data.pop("extra_default_locations", None)
+        item = super().update(instance, validated_data)
+        if extras is not None:
+            self._save_extras(item, extras)
+        return item
 
     def validate_item_type(self, value):
         # 品目区分を変えると、BOM(親は製品・中間品、使用部品は部品・中間品)の組み合わせが成り立たなくなることがある

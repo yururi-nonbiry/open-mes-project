@@ -63,6 +63,52 @@ class Item(models.Model):
         verbose_name = "品番"
         verbose_name_plural = "品番"
 
+    @property
+    def default_locations(self):
+        """
+        デフォルト入庫場所の一覧(先頭が主=default_warehouse/default_location、続いて追加登録分)。
+        [{"warehouse": 倉庫番号または"", "location": 棚番}, ...]。棚番の無い主は含めない。
+        追加登録分は prefetch_related("extra_default_locations") 済みなら追加のクエリを出さない。
+        """
+        result = []
+        if self.default_location:
+            result.append({"warehouse": self.default_warehouse or "", "location": self.default_location})
+        for extra in self.extra_default_locations.all():
+            result.append({"warehouse": extra.warehouse_rel_id or "", "location": extra.location})
+        return result
+
+
+class ItemDefaultLocation(models.Model):
+    """
+    品番の追加のデフォルト入庫場所(倉庫+棚番)。主(Item.default_warehouse/default_location)に加えて
+    複数の入庫場所を登録するための子テーブル。入庫時はこれらと主のどれにでも入庫できる。
+    """
+
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name="extra_default_locations")
+    warehouse_rel = models.ForeignKey(
+        "Warehouse",
+        to_field="warehouse_number",
+        db_column="warehouse",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="extra_default_items",
+        verbose_name="入庫倉庫",
+    )
+    location = models.CharField(max_length=255, verbose_name="入庫棚番")
+    sort_order = models.PositiveIntegerField(default=0, verbose_name="表示順")
+
+    class Meta:
+        verbose_name = "品番の追加デフォルト入庫場所"
+        verbose_name_plural = "品番の追加デフォルト入庫場所"
+        ordering = ["sort_order", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["item", "warehouse_rel", "location"], name="unique_item_default_location"),
+        ]
+
+    def __str__(self):
+        return f"{self.item.code}: {self.warehouse_rel_id or '-'} / {self.location}"
+
 
 class Supplier(models.Model):
     supplier_number = models.CharField(max_length=50, unique=True, verbose_name="サプライヤー番号")  # 新規追加

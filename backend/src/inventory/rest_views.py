@@ -359,7 +359,7 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
 
         return PurchaseOrder.objects.filter(filters).select_related(
             "part_number_rel", "supplier_rel", "warehouse_rel", "purpose_rel"
-        ).order_by(
+        ).prefetch_related("part_number_rel__extra_default_locations").order_by(
             F("expected_arrival").asc(nulls_last=True), "order_number"
         )
 

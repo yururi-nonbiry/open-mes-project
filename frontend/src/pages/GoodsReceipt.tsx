@@ -5,6 +5,7 @@ import { useScheduleDateDefaults } from '../hooks/useScheduleDateDefaults';
 import { useDelayedClose } from '../hooks/useDelayedClose';
 import type { ScheduleDateDefaults } from '../services/scheduleDateDefaultsService';
 import ReceiptLocationMap from '../components/common/ReceiptLocationMap';
+import ReceiptLocationChips from '../components/inventory/ReceiptLocationChips';
 import authFetch, { ApiError } from '../utils/api';
 import { executeQrAction } from '../utils/qrAction';
 import { GOODS_RECEIPT_DEFAULT_COLUMNS } from '../config/listDefaultColumns';
@@ -840,8 +841,24 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
                 </div>
               </div>
 
+              {receiptModal.order && (
+                <div className="col-12">
+                  <ReceiptLocationChips
+                    candidates={inventoryService.getReceiptLocationCandidates(receiptModal.order)}
+                    warehouse={receiptFormData.warehouse}
+                    location={receiptFormData.location}
+                    onSelect={c => setReceiptFormData(prev => ({ ...prev, warehouse: c.warehouse || prev.warehouse, location: c.location }))}
+                    size="sm"
+                  />
+                </div>
+              )}
+
               <div className="col-12">
-                <ReceiptLocationMap warehouse={receiptFormData.warehouse} location={receiptFormData.location} />
+                <ReceiptLocationMap
+                  warehouse={receiptFormData.warehouse}
+                  location={receiptFormData.location}
+                  candidates={receiptModal.order ? inventoryService.getReceiptLocationCandidates(receiptModal.order) : []}
+                />
               </div>
             </div>
 

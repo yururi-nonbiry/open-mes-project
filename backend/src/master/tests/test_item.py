@@ -114,3 +114,79 @@ class ItemTypeChangeWithBomTests(MasterAPITestBase):
         self.assertEqual(self.client.patch(url(material), {"item_type": "product"}, format="json").status_code, 400)
         # 使い方が変わらない区分(中間品)への変更はできる
         self.assertEqual(self.client.patch(url(material), {"item_type": "intermediate"}, format="json").status_code, 200)
+
+
+class ItemDefaultLocationsTests(MasterAPITestBase):
+    """MST-ITEM-DEFLOC-* : 品番のデフォルト入庫場所の複数登録(主+追加)。"""
+
+    def setUp(self):
+        super().setUp()
+        self.item = self.create_item(code="ITEM-DL")
+        self.wh_a = self.create_warehouse(warehouse_number="WH-A")
+        self.wh_b = self.create_warehouse(warehouse_number="WH-B", name="倉庫B")
+        self.url = reverse("master_api:item-detail", args=[self.item.id])
+
+    def test_mst_item_defloc_01_register_and_read_back_all_locations(self):
+        response = self.client.patch(
+            self.url,
+            {
+                "default_warehouse": "WH-A",
+                "default_location": "A-01",
+                "extra_default_locations": [
+                    {"warehouse": "WH-A", "location": "A-02"},
+                    {"warehouse": "WH-B", "location": "B-01"},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.item.refresh_from_db()
+        self.assertEqual(
+            self.item.default_locations,
+            [
+                {"warehouse": "WH-A", "location": "A-01"},
+                {"warehouse": "WH-A", "location": "A-02"},
+                {"warehouse": "WH-B", "location": "B-01"},
+            ],
+        )
+        row = self.client.get(reverse("master_api:item-list")).data["data"][0]
+        self.assertEqual(len(row["default_locations"]), 3)
+
+    def test_mst_item_defloc_02_extras_replaced_and_omitted_keeps(self):
+        self.client.patch(self.url, {"extra_default_locations": [{"warehouse": "WH-A", "location": "A-02"}]}, format="json")
+        self.client.patch(self.url, {"name": "改名"}, format="json")
+        self.assertEqual(self.item.extra_default_locations.count(), 1)
+        self.client.patch(self.url, {"extra_default_locations": [{"warehouse": "WH-B", "location": "B-05"}]}, format="json")
+        self.assertEqual([e.location for e in self.item.extra_default_locations.all()], ["B-05"])
+        self.client.patch(self.url, {"extra_default_locations": []}, format="json")
+        self.assertEqual(self.item.extra_default_locations.count(), 0)
+
+    def test_mst_item_defloc_03_duplicate_and_unknown_warehouse_rejected(self):
+        response = self.client.patch(
+            self.url,
+            {
+                "default_warehouse": "WH-A",
+                "default_location": "A-01",
+                "extra_default_locations": [{"warehouse": "WH-A", "location": "A-01"}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.client.patch(
+            self.url, {"extra_default_locations": [{"warehouse": "NOPE", "location": "X"}]}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        response = self.client.patch(
+            self.url, {"extra_default_locations": [{"warehouse": "WH-A", "location": "  "}]}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_mst_item_defloc_04_create_with_extras(self):
+        response = self.client.post(
+            reverse("master_api:item-list"),
+            {"name": "新", "code": "ITEM-NEW2", "item_type": "material",
+             "extra_default_locations": [{"warehouse": None, "location": "ANY-1"}]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(Item.objects.get(code="ITEM-NEW2").default_locations, [{"warehouse": "", "location": "ANY-1"}])

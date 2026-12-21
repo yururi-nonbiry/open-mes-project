@@ -173,6 +173,13 @@ export const getFormFields = (type: string): FormField[] => {
                 colSpan: 6
             },
             {
+                name: 'extra_default_locations',
+                label: '追加の入庫場所',
+                type: 'locationList',
+                helpText: '標準入庫倉庫・棚番に加えて入庫できる場所。入庫時にワンタップで選べ、棚QR確認の照合先にもなります（倉庫は空欄でも可）',
+                colSpan: 12
+            },
+            {
                 name: 'provision_type',
                 label: '支給種別',
                 type: 'select',

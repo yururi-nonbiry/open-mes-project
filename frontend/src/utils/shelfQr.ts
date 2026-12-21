@@ -40,3 +40,36 @@ export const applyShelfInput = <T extends object>(
     if (warehouseField && shelf.warehouse) next[warehouseField] = shelf.warehouse;
     return next as T;
 };
+
+/** 入庫先の候補(倉庫は空なら倉庫指定なし) */
+export interface LocationCandidate {
+    warehouse: string;
+    location: string;
+}
+
+/** 読み込んだ棚が候補の棚と一致するか(棚番が同じで、どちらかの倉庫が空か倉庫も同じ) */
+export const shelfMatches = (scanned: ShelfQr, warehouse: string, location: string): boolean =>
+    scanned.shelf === location.trim() && (!scanned.warehouse || !warehouse.trim() || scanned.warehouse === warehouse.trim());
+
+/**
+ * 棚QRで入庫先を確認した結果。
+ * 品番にデフォルト入庫場所が登録されていれば、読み込んだ棚が登録済みのどれかなら入庫でき、その棚が入庫先になる
+ * (どれにも当たらなければ不一致)。登録が無ければ、入力されている倉庫・棚番と照合する。
+ */
+export const judgeScannedShelf = (
+    scanned: ShelfQr,
+    entered: LocationCandidate,
+    registered: LocationCandidate[]
+): { ok: boolean; destination: LocationCandidate } => {
+    const toDestination = (fallbackWarehouse: string): LocationCandidate => ({
+        warehouse: scanned.warehouse || fallbackWarehouse.trim(),
+        location: scanned.shelf,
+    });
+    if (registered.length > 0) {
+        const hit = registered.find(c => shelfMatches(scanned, c.warehouse, c.location));
+        return hit ? { ok: true, destination: toDestination(hit.warehouse || entered.warehouse) } : { ok: false, destination: entered };
+    }
+    return shelfMatches(scanned, entered.warehouse, entered.location)
+        ? { ok: true, destination: toDestination(entered.warehouse) }
+        : { ok: false, destination: entered };
+};

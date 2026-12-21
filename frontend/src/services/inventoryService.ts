@@ -139,6 +139,7 @@ type ReceiptDestinationSource = {
     location?: string | null;
     item_default_warehouse?: string | null;
     item_default_location?: string | null;
+    item_default_locations?: { warehouse: string; location: string }[] | null;
 };
 
 const inventoryService = {
@@ -269,11 +270,11 @@ const inventoryService = {
 
     /** デフォルト入庫棚番の登録確認が必要か(棚番入力あり・品番のデフォルト未登録・機能設定ON)を返す。 */
     shouldConfirmRegisterDefaultLocation: async (
-        order: { item_default_location?: string | null },
+        order: { item_default_location?: string | null; item_default_locations?: unknown[] | null },
         location: string
     ): Promise<boolean> => {
-        // item_default_location: null=品番なし、''=未登録、それ以外=登録済み
-        if (!location || order.item_default_location !== '') return false;
+        // item_default_location: null=品番なし、''=未登録、それ以外=登録済み(追加の入庫場所だけ登録済みの場合も登録済み扱い)
+        if (!location || order.item_default_location !== '' || (order.item_default_locations?.length ?? 0) > 0) return false;
         const options = await inventoryService.getFeatureOptions();
         return !!options.confirm_register_default_location;
     },
@@ -293,10 +294,22 @@ const inventoryService = {
      */
     getReceiptDefaultLocation: (order: ReceiptDestinationSource, warehouse: string): string => {
         const orderLocation = !order.warehouse || order.warehouse === warehouse ? order.location || '' : '';
-        const defaultWarehouse = order.item_default_warehouse || '';
-        const useDefaultLocation = !defaultWarehouse || defaultWarehouse === warehouse;
-        return orderLocation || (useDefaultLocation ? order.item_default_location || '' : '');
+        if (orderLocation) return orderLocation;
+        // 登録済みの入庫場所を主から順に見て、この倉庫に使える最初の棚番を使う(倉庫の登録が無い場所はどの倉庫でも使える)
+        return inventoryService.getReceiptLocationCandidates(order)
+            .find(c => !c.warehouse || c.warehouse === warehouse)?.location || '';
     },
+
+    /**
+     * 入庫先の候補(品番マスタのデフォルト入庫場所の主+追加)。
+     * 入庫フォームの即選択・マップの複数表示・棚QRの確認に使う。
+     */
+    getReceiptLocationCandidates: (order: ReceiptDestinationSource): { warehouse: string; location: string }[] => {
+        const list = order.item_default_locations
+            ?? (order.item_default_location ? [{ warehouse: order.item_default_warehouse || '', location: order.item_default_location }] : []);
+        return list.map(c => ({ warehouse: c.warehouse || '', location: c.location }));
+    },
+
 
     /**
      * 入庫フォームの入力変更。棚番QRは倉庫と棚番に振り分け、倉庫を手で変えたときは、

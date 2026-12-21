@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { applyShelfInput, parseShelfQr } from '../../utils/shelfQr';
+import { applyShelfInput, judgeScannedShelf, parseShelfQr } from '../../utils/shelfQr';
 import type { ShelfQr } from '../../utils/shelfQr';
 import authFetch, { ApiError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
@@ -18,6 +18,7 @@ import { useDelayedClose } from '../../hooks/useDelayedClose';
 import { useDefaultLocationConfirm } from '../../hooks/useDefaultLocationConfirm';
 import type { ScheduleDateDefaults } from '../../services/scheduleDateDefaultsService';
 import ReceiptLocationMap from '../../components/common/ReceiptLocationMap';
+import ReceiptLocationChips from '../../components/inventory/ReceiptLocationChips';
 import CameraIcon from '../../components/common/CameraIcon';
 import './MobileGoodsReceiptPage.css';
 import './MobileLocationTransferPage.css'; // スタイルを再利用
@@ -237,30 +238,36 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     await executeReceipt(receivedQuantity);
   };
 
-  // 棚QRの読取結果を、入力されている倉庫・棚番と照合する。一致すれば入庫する
+  // 棚QRの読取結果を、登録済みの入庫場所(無ければ入力されている倉庫・棚番)と照合する。一致すれば入庫する
+  const registeredLocations = selectedOrder ? inventoryService.getReceiptLocationCandidates(selectedOrder) : [];
   const handleVerifyScan = (text: string) => {
     const scanned = parseShelfQr(text);
     if (!scanned) {
       setVerify({ phase: 'invalid' });
       return;
     }
-    const warehouse = receiptFormData.warehouse.trim();
-    const matches = scanned.shelf === receiptFormData.location.trim()
-      && (!scanned.warehouse || !warehouse || scanned.warehouse === warehouse);
-    if (!matches) {
+    // 品番に登録済みの入庫場所があれば、そのどれかの棚なら入庫できる(読み込んだ棚が入庫先になる)。登録が無ければ入力値と照合する
+    const { ok, destination } = judgeScannedShelf(
+      scanned,
+      { warehouse: receiptFormData.warehouse, location: receiptFormData.location },
+      registeredLocations
+    );
+    if (!ok) {
       setVerify({ phase: 'mismatch', scanned });
       return;
     }
     setVerify(null);
-    void executeReceipt(parseInt(receiptFormData.received_quantity, 10));
+    setReceiptFormData(prev => ({ ...prev, warehouse: destination.warehouse, location: destination.location }));
+    void executeReceipt(parseInt(receiptFormData.received_quantity, 10), destination);
   };
 
-  const executeReceipt = async (receivedQuantity: number) => {
+  const executeReceipt = async (receivedQuantity: number, destination?: { warehouse: string; location: string }) => {
     if (!selectedOrder) return;
     // 連打や完了表示中の再送信で二重に入庫しないよう、処理が終わるまで送信を受け付けない
     if (receiptSubmittingRef.current) return;
     receiptSubmittingRef.current = true;
-    const location = receiptFormData.location.trim();
+    const location = (destination ? destination.location : receiptFormData.location).trim();
+    const warehouse = (destination ? destination.warehouse : receiptFormData.warehouse).trim();
     const registerDefaultLocation = await confirmRegisterDefaultLocation(selectedOrder, location);
     if (registerDefaultLocation === null) {
       // 確認を閉じた場合は入庫しない
@@ -274,7 +281,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
         received_quantity: receivedQuantity,
         register_default_location: registerDefaultLocation,
         location,
-        warehouse: receiptFormData.warehouse.trim(),
+        warehouse,
         purpose: receiptFormData.purpose,
       });
       setFormSuccess(`発注 ${result.order_number} の入庫処理が正常に完了しました。${result.default_location_registered ? `デフォルト入庫棚番に「${location}」を登録しました。` : ''}`);
@@ -504,14 +511,29 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
                 {stockPurposes.map(p => (<option key={p.code} value={p.code}>{p.code} - {p.name}</option>))}
               </select>
             </div>
-            <div className="mb-3"><ReceiptLocationMap warehouse={receiptFormData.warehouse} location={receiptFormData.location} cellSize={24} /></div>
+            {selectedOrder && (
+              <ReceiptLocationChips
+                candidates={inventoryService.getReceiptLocationCandidates(selectedOrder)}
+                warehouse={receiptFormData.warehouse}
+                location={receiptFormData.location}
+                onSelect={c => setReceiptFormData(prev => ({ ...prev, warehouse: c.warehouse || prev.warehouse, location: c.location }))}
+              />
+            )}
+            <div className="mb-3">
+              <ReceiptLocationMap
+                warehouse={receiptFormData.warehouse}
+                location={receiptFormData.location}
+                candidates={selectedOrder ? inventoryService.getReceiptLocationCandidates(selectedOrder) : []}
+                cellSize={24}
+              />
+            </div>
             {verify && (
               <div className={`alert ${verify.phase === 'ask' ? 'alert-info' : 'alert-warning'}`} role="alert">
-                {verify.phase === 'ask' && <p className="mb-2">入庫先の棚のQRを読み込んでください。（倉庫: {receiptFormData.warehouse.trim() || '指定なし'} / 棚番: {receiptFormData.location.trim() || '指定なし'}）</p>}
+                {verify.phase === 'ask' && <p className="mb-2">{registeredLocations.length > 0 ? `入庫先の棚のQRを読み込んでください。（登録済み: ${registeredLocations.map(c => `${c.warehouse ? `${c.warehouse} / ` : ''}${c.location}`).join('、')}）` : `入庫先の棚のQRを読み込んでください。（倉庫: ${receiptFormData.warehouse.trim() || '指定なし'} / 棚番: ${receiptFormData.location.trim() || '指定なし'}）`}</p>}
                 {verify.phase === 'invalid' && <p className="mb-2">棚のQRではありません。もう一度読み込んでください。</p>}
                 {verify.phase === 'mismatch' && verify.scanned && (
                   <p className="mb-2">
-                    読み込んだ棚（{verify.scanned.warehouse ? `${verify.scanned.warehouse} / ` : ''}{verify.scanned.shelf}）が、入力されている入庫先（{receiptFormData.warehouse.trim() ? `${receiptFormData.warehouse.trim()} / ` : ''}{receiptFormData.location.trim() || '棚番なし'}）と違います。
+                    読み込んだ棚（{verify.scanned.warehouse ? `${verify.scanned.warehouse} / ` : ''}{verify.scanned.shelf}）が、{registeredLocations.length > 0 ? `この品番の登録済みの入庫場所（${registeredLocations.map(c => `${c.warehouse ? `${c.warehouse} / ` : ''}${c.location}`).join('、')}）` : `入力されている入庫先（${receiptFormData.warehouse.trim() ? `${receiptFormData.warehouse.trim()} / ` : ''}${receiptFormData.location.trim() || '棚番なし'}）`}と違います。
                     {checkMode === 'strict' && ' この棚には入庫できません。'}
                   </p>
                 )}

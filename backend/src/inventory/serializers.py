@@ -74,6 +74,13 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
     # 品番マスタのデフォルト入庫倉庫(入庫画面の初期値に使う。読み取り専用)
     item_default_warehouse = serializers.SerializerMethodField()
 
+    # 品番マスタのデフォルト入庫場所の一覧(主+追加。[{warehouse, location}]。品番なしは null。読み取り専用)
+    item_default_locations = serializers.SerializerMethodField()
+
+    def get_item_default_locations(self, obj):
+        item = obj.part_number_rel
+        return item.default_locations if item else None
+
     def get_item_default_location(self, obj):
         item = obj.part_number_rel
         return (item.default_location or "") if item else None
@@ -126,6 +133,7 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
             "status",  # ステータス (デフォルト'pending'、読み取り専用)
             "item_default_location",  # 品番のデフォルト入庫棚番 (読み取り専用)
             "item_default_warehouse",  # 品番のデフォルト入庫倉庫 (読み取り専用)
+            "item_default_locations",  # 品番のデフォルト入庫場所の一覧(主+追加) (読み取り専用)
         ]
         read_only_fields = [
             "id",

@@ -49,7 +49,7 @@ from .serializers import (
 
 
 class ItemViewSet(CustomSuccessMessageMixin, viewsets.ModelViewSet):
-    queryset = Item.objects.all().order_by("code")
+    queryset = Item.objects.all().prefetch_related("extra_default_locations").order_by("code")
     permission_classes = [IsAuthenticatedCreateAdminChange]
 
     def get_serializer_class(self):

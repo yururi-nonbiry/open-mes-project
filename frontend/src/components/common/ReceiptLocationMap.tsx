@@ -10,13 +10,33 @@ interface ReceiptLocationMapProps {
     warehouse: string;
     /** 入庫先の棚番(入力中の値)。一致するロケーションをハイライトする */
     location: string;
+    /** 登録済みの入庫場所の候補。入力中の倉庫の候補は同じ地図に薄く表示し、別の倉庫の候補は倉庫ごとに地図を追加する */
+    candidates?: { warehouse: string; location: string }[];
     cellSize?: number;
 }
 
 /**
  * 入庫画面用の倉庫レイアウト表示。入力中(またはデフォルト)の倉庫・棚番を地図上でハイライトする。
+ * 登録済みの入庫場所が複数あるときは、その場所もすべて表示する(別の倉庫なら倉庫ごとに地図を出す)。
  */
-const ReceiptLocationMap: React.FC<ReceiptLocationMapProps> = ({ warehouse, location, cellSize = 32 }) => {
+const ReceiptLocationMap: React.FC<ReceiptLocationMapProps> = ({ warehouse, location, candidates = [], cellSize = 32 }) => {
+    const current = warehouse.trim();
+    const others = Array.from(new Set(candidates.map(c => c.warehouse).filter(w => w && w !== current)));
+    // 倉庫の指定が無い候補は、入力中の倉庫の候補として扱う
+    const candidateCodes = (wh: string) => candidates.filter(c => c.warehouse === wh || (!c.warehouse && wh === current)).map(c => c.location);
+    return (
+        <div>
+            <WarehouseMap warehouse={warehouse} location={location} candidateLocations={candidateCodes(current)} cellSize={cellSize} />
+            {others.map(wh => (
+                <div key={wh} className="mt-3">
+                    <WarehouseMap warehouse={wh} location="" candidateLocations={candidateCodes(wh)} cellSize={cellSize} />
+                </div>
+            ))}
+        </div>
+    );
+};
+
+const WarehouseMap: React.FC<{ warehouse: string; location: string; candidateLocations: string[]; cellSize: number }> = ({ warehouse, location, candidateLocations, cellSize }) => {
     const [warehouseInfo, setWarehouseInfo] = useState<Warehouse | null>(null);
     const [locations, setLocations] = useState<WarehouseLocation[]>([]);
     const [loading, setLoading] = useState(false);
@@ -81,7 +101,7 @@ const ReceiptLocationMap: React.FC<ReceiptLocationMapProps> = ({ warehouse, loca
         width: loc.width,
         height: loc.height,
         quantity: 0,
-        highlighted: !!locationKey && loc.code === locationKey,
+        highlighted: (!!locationKey && loc.code === locationKey) || candidateLocations.includes(loc.code),
     }));
     const matched = entries.some(e => e.highlighted);
 
@@ -91,7 +111,7 @@ const ReceiptLocationMap: React.FC<ReceiptLocationMapProps> = ({ warehouse, loca
                 <strong>{warehouseInfo.warehouse_number} - {warehouseInfo.name}</strong>
                 <span className="ms-2 text-muted">
                     <span style={{ display: 'inline-block', width: 12, height: 12, background: '#fde68a', border: '1px solid #d97706', marginRight: 4 }}></span>
-                    入庫先
+                    入庫先・登録済みの入庫場所
                 </span>
             </div>
             <div style={{ overflowX: 'auto' }}>
@@ -106,7 +126,7 @@ const ReceiptLocationMap: React.FC<ReceiptLocationMapProps> = ({ warehouse, loca
             {locationKey && !matched && (
                 <div className="small text-warning mt-1">棚番「{locationKey}」はこの倉庫のレイアウトに登録されていません。</div>
             )}
-            {!locationKey && <div className="small text-muted mt-1">棚番を入力すると該当の棚がハイライトされます。</div>}
+            {!locationKey && candidateLocations.length === 0 && <div className="small text-muted mt-1">棚番を入力すると該当の棚がハイライトされます。</div>}
         </div>
     );
 };
