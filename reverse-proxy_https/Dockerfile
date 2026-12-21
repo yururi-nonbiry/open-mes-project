@@ -1,4 +1,4 @@
-FROM nginx:1.30.9
+FROM nginx:1.31.0
 
 # opensslをインストール
 RUN apt-get update && apt-get upgrade -y && apt-get install -y openssl curl && rm -rf /var/lib/apt/lists/*
