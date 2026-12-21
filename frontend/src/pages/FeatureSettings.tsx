@@ -223,7 +223,14 @@ const FeatureSettings: React.FC = () => {
       const result = await childPlanModeService.update(mode);
       setChildPlanMode(result.mode);
       const label = CHILD_PLAN_MODES.find((m) => m.value === result.mode)?.label ?? result.mode;
-      setChildPlanModeMessage({ type: 'success', text: `中間品の小計画の扱いを「${label}」にしました。新しく作る計画から適用されます。` });
+      const converted = result.converted_plan_count ?? 0;
+      setChildPlanModeMessage({
+        type: 'success',
+        text: `中間品の小計画の扱いを「${label}」にしました。` +
+          (result.mode === 'expand'
+            ? `未着手の既存計画 ${converted} 件を、小計画を作らない構成に変更しました。`
+            : '新しく作る計画から適用されます。'),
+      });
     } catch (err) {
       setChildPlanModeMessage({
         type: 'danger',
@@ -382,7 +389,7 @@ const FeatureSettings: React.FC = () => {
             <h5 className="fw-bold mb-2">中間品の小計画</h5>
             <p className="text-muted small mb-3">
               生産計画で中間品を使うときに、中間品ごとの小計画（子計画）を作るかを選びます。
-              この設定は新しく作る計画から適用され、すでにある計画は変わりません。
+              この設定は新しく作る計画から適用されます。「小計画を作らない」に変えたときは、未着手の既存計画（部品の引当がなく、着手済みの小計画もないもの）も、小計画を中止して材料まで展開した構成に変わります。
             </p>
             {CHILD_PLAN_MODES.map((m) => (
               <div className="form-check mb-2" key={m.value}>

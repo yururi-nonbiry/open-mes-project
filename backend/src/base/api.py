@@ -85,7 +85,8 @@ class FeatureOptionsView(APIView):
 class ChildPlanModeView(APIView):
     """
     生産計画で中間品の子計画(小計画)を作るかの設定: create(作る) / expand(作らない) / per_plan(計画ごとに選ぶ)。
-    参照はログインユーザー全員、変更は管理者のみ。変更は新しく作る計画から適用し、既存の計画は変えない。
+    参照はログインユーザー全員、変更は管理者のみ。変更は新しく作る計画から適用する。
+    ただし expand に変えたときは、既存の未着手の計画も展開に切り替える(引当や着手済みの子計画があるものは除く)。
     """
 
     permission_classes = [IsAuthenticatedReadOrAdminWrite]
@@ -103,12 +104,22 @@ class ChildPlanModeView(APIView):
         if not isinstance(mode, str) or mode not in choices:
             return error_response(f"mode は {', '.join(choices)} のいずれかで指定してください。")
         feature_settings.set_child_plan_mode(mode)
+        converted = []
+        if mode == "expand":
+            from production.services.intermediates import convert_unstarted_plans_to_expand
+
+            converted = convert_unstarted_plans_to_expand()
         log_event(
             AccessLog.EventType.SETTINGS_CHANGED,
             request,
-            detail={"setting": "child_plan_mode", "operation": "update", "value": mode},
+            detail={
+                "setting": "child_plan_mode",
+                "operation": "update",
+                "value": mode,
+                "converted_plans": len(converted),
+            },
         )
-        return Response(self._current())
+        return Response({**self._current(), "converted_plan_count": len(converted)})
 
 
 class ReceiptLocationCheckView(APIView):

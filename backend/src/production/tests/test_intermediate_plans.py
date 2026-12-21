@@ -478,6 +478,43 @@ class ExpandIntermediatesTests(IntermediatePlanBase):
         self.assertTrue(plan.expand_intermediates)
         self.assertFalse(plan.materials.filter(material_id=self.intermediate.code).exists())
 
+    def _switch_to_expand_via_api(self):
+        self.user.is_staff = True
+        self.user.is_superuser = True
+        self.user.save()
+        response = self.client.put("/api/base/child-plan-mode/", {"mode": "expand"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        return response
+
+    def test_pp_exp_17_switch_to_expand_converts_unstarted_plans(self):
+        """「子計画を作らない」に変えると、未着手の既存計画は子計画が中止され、材料まで展開される。"""
+        feature_settings.set_child_plan_mode("create")
+        plan = self._plan(planned_quantity=10)
+        self.assertTrue(ProductionPlan.objects.filter(parent_plan=plan, status="PENDING").exists())
+        response = self._switch_to_expand_via_api()
+        self.assertEqual(response.data["converted_plan_count"], 1)
+        plan.refresh_from_db()
+        self.assertTrue(plan.expand_intermediates)
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan).exclude(status="CANCELLED").exists())
+        self.assertFalse(plan.materials.filter(material_id=self.intermediate.code).exists())
+        self.assertEqual(plan.materials.get(material_id=self.material_item2.code).required_quantity, 60)
+
+    def test_pp_exp_18_switch_to_expand_skips_plans_in_progress_or_allocated(self):
+        """着手済みの計画・引当済みの計画・進行中の子計画がある計画は変えない。"""
+        feature_settings.set_child_plan_mode("create")
+        started = self._plan(planned_quantity=10, plan_name="started")
+        ProductionPlan.objects.filter(pk=started.pk).update(status="IN_PROGRESS")
+        busy_parent = self._plan(planned_quantity=10, plan_name="busy")
+        ProductionPlan.objects.filter(parent_plan=busy_parent).update(status="IN_PROGRESS")
+        allocated = self._plan(planned_quantity=10, plan_name="allocated")
+        self.create_inventory(part_number=self.material_item1.code, quantity=100)
+        self.assertEqual(self._allocate(allocated, self.material_item1.code, 5).status_code, status.HTTP_200_OK)
+        response = self._switch_to_expand_via_api()
+        self.assertEqual(response.data["converted_plan_count"], 0)
+        for plan in (started, busy_parent, allocated):
+            plan.refresh_from_db()
+            self.assertFalse(plan.expand_intermediates)
+
 
 class ChildPlanModeSettingTests(ProductionAPITestBase):
     """PP-EXP-SET-* : 管理画面の設定 (GET/PUT base/child-plan-mode/)。"""

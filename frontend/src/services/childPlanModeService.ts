@@ -38,7 +38,7 @@ const childPlanModeService = {
 
     /** 設定の更新(管理者のみ)。失敗時は ApiError を送出する。 */
     update: (mode: ChildPlanMode) =>
-        apiRequest<{ mode: ChildPlanMode }>(
+        apiRequest<{ mode: ChildPlanMode; converted_plan_count?: number }>(
             '/api/base/child-plan-mode/',
             { method: 'PUT', body: JSON.stringify({ mode }) },
             '設定の保存に失敗しました。'

@@ -359,3 +359,29 @@ def cancel_child_plans(plan):
     for child in children:
         _cancel_child_plan(child)
     return children
+
+
+def convert_unstarted_plans_to_expand():
+    """
+    設定を「子計画を作らない」にしたときに、既存の未着手の計画も中間品を材料まで展開した構成にする。
+    次の計画は対象外(変更すると引当や進捗とずれるため): 未着手でない・子計画である・統合先である・
+    部品の引当がある・着手済み(進行中)の子計画がある。
+    対象の計画は、未着手・保留の子計画を中止してから展開に切り替える(所要部品は signals で作り直される)。
+    変更した計画のリストを返す。
+    """
+    converted = []
+    candidates = ProductionPlan.objects.filter(
+        status=ProductionPlan.Status.PENDING, expand_intermediates=False, parent_plan__isnull=True
+    ).order_by("pk")
+    for plan in candidates:
+        if plan.merged_plans.exists() or normal_allocations(plan.material_allocations.all()).exists():
+            continue
+        if plan.child_plans.filter(status__in=(ProductionPlan.Status.IN_PROGRESS, ProductionPlan.Status.COMPLETED)).exists():
+            continue
+        with transaction.atomic():
+            cancel_child_plans(plan)
+            plan.refresh_from_db()
+            plan.expand_intermediates = True
+            plan.save()
+        converted.append(plan)
+    return converted
