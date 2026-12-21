@@ -44,8 +44,15 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   canceled: { label: 'キャンセル', className: 'receipt-status-badge status-canceled' },
 };
 
-const defaultFilters = (dateDefaults: ScheduleDateDefaults): Record<string, string> => ({
-  status: 'pending',
+const STATUS_FILTER_KEY = 'goodsReceipt.statusFilter';
+
+const loadSavedStatus = (): string => {
+  const saved = localStorage.getItem(STATUS_FILTER_KEY);
+  return saved !== null && STATUS_TABS.some((t) => t.value === saved) ? saved : 'pending';
+};
+
+const defaultFilters = (dateDefaults: ScheduleDateDefaults, status = 'pending'): Record<string, string> => ({
+  status,
   ...(dateDefaults.from ? { expected_arrival_from: dateDefaults.from } : {}),
   ...(dateDefaults.to ? { expected_arrival_to: dateDefaults.to } : {}),
 });
@@ -70,7 +77,7 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
   // 列・検索欄は入庫予定と入庫実績の表示設定から決める(画面を開いたときに1回だけ取得)
   const { displaySettings, searchFields } = useDisplayColumns(['purchase_order', 'goods_receipt']);
 
-  const [filters, setFilters] = useState<Record<string, string>>(() => defaultFilters(dateDefaults));
+  const [filters, setFilters] = useState<Record<string, string>>(() => defaultFilters(dateDefaults, loadSavedStatus()));
 
   // 入庫処理モーダル
   const [receiptModal, setReceiptModal] = useState<{
@@ -157,6 +164,7 @@ const GoodsReceiptContent = ({ dateDefaults }: { dateDefaults: ScheduleDateDefau
   };
 
   const handleStatusTabClick = (statusValue: string) => {
+    localStorage.setItem(STATUS_FILTER_KEY, statusValue);
     setFilters(prev => ({ ...prev, status: statusValue }));
   };
 

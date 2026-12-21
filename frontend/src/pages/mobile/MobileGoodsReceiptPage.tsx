@@ -41,7 +41,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
   const [dateTo, setDateTo] = useState(dateDefaults.to);
 
   // 表示対象: 未入庫(入庫できるもの) / 全件(入庫済みを含む。キャンセルを除く)
-  const [listMode, setListMode] = useState<'receivable' | 'all'>('receivable');
+  const [listMode, setListMode] = useState<'receivable' | 'all'>(() => (localStorage.getItem('mobileGoodsReceipt.listMode') === 'all' ? 'all' : 'receivable'));
 
   // 入庫済みの数量修正・取消用
   const [fixOrder, setFixOrder] = useState<PurchaseOrderRow | null>(null);
@@ -492,8 +492,8 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
           <button className="btn btn-outline-secondary" type="button" onClick={() => startCameraScan((value: string) => { setSearchTerm(value); setCurrentPage(1); })} title="カメラでスキャン" aria-label="カメラでスキャン"><CameraIcon /></button>
         </div>
         <div className="btn-group w-100 mt-2" role="group" aria-label="表示対象">
-          <button type="button" className={`btn btn-sm ${listMode === 'receivable' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setListMode('receivable'); setCurrentPage(1); }}>未入庫</button>
-          <button type="button" className={`btn btn-sm ${listMode === 'all' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { setListMode('all'); setCurrentPage(1); }}>全件</button>
+          <button type="button" className={`btn btn-sm ${listMode === 'receivable' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { localStorage.setItem('mobileGoodsReceipt.listMode', 'receivable'); setListMode('receivable'); setCurrentPage(1); }}>未入庫</button>
+          <button type="button" className={`btn btn-sm ${listMode === 'all' ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => { localStorage.setItem('mobileGoodsReceipt.listMode', 'all'); setListMode('all'); setCurrentPage(1); }}>全件</button>
         </div>
         <div className="row g-2 mt-1">
           <div className="col-6">
