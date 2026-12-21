@@ -111,6 +111,35 @@ class ChildPlanModeView(APIView):
         return Response(self._current())
 
 
+class ReceiptLocationCheckView(APIView):
+    """
+    スマホの入庫画面で入庫を押した後の処理: none(そのまま入庫) / strict(棚QRが一致したときだけ入庫) /
+    warn(棚QRが一致しなければ警告。そのまま入庫も可)。参照はログインユーザー全員、変更は管理者のみ。
+    """
+
+    permission_classes = [IsAuthenticatedReadOrAdminWrite]
+
+    @staticmethod
+    def _current():
+        return {"mode": feature_settings.get_receipt_location_check_mode()}
+
+    def get(self, request, *args, **kwargs):
+        return Response(self._current())
+
+    def put(self, request, *args, **kwargs):
+        mode = request.data.get("mode")
+        choices = feature_settings.RECEIPT_LOCATION_CHECK_CHOICES
+        if not isinstance(mode, str) or mode not in choices:
+            return error_response(f"mode は {', '.join(choices)} のいずれかで指定してください。")
+        feature_settings.set_receipt_location_check_mode(mode)
+        log_event(
+            AccessLog.EventType.SETTINGS_CHANGED,
+            request,
+            detail={"setting": "receipt_location_check_mode", "operation": "update", "value": mode},
+        )
+        return Response(self._current())
+
+
 class ScheduleDateDefaultsView(APIView):
     """
     入庫予定・出庫予定の期間フィルタの初期値(今日からの相対日数。null=指定なし)。

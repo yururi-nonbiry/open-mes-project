@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { applyShelfInput } from '../../utils/shelfQr';
+import { applyShelfInput, parseShelfQr } from '../../utils/shelfQr';
+import type { ShelfQr } from '../../utils/shelfQr';
 import authFetch, { ApiError, handleError } from '../../utils/api';
 import inventoryService from '../../services/inventoryService';
 import type { ReceiptRecord } from '../../services/inventoryService';
 import { useQrScanner } from '../../hooks/useQrScanner';
 import { useScanMode } from '../../hooks/useScanMode';
+import receiptLocationCheckService from '../../services/receiptLocationCheckService';
+import type { ReceiptLocationCheckMode } from '../../services/receiptLocationCheckService';
 import { useScreenColumns } from '../../hooks/useScreenColumns';
 import { headingText } from '../../config/columnSettings';
 import { GOODS_RECEIPT_MOBILE_COLUMNS, GOODS_RECEIPT_MOBILE_DATA_TYPE } from '../../config/mobileColumns';
@@ -42,6 +45,11 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
 
   // 表示対象: 未入庫(入庫できるもの) / 全件(入庫済みを含む。キャンセルを除く)
   const [listMode, setListMode] = useState<'receivable' | 'all'>(() => (localStorage.getItem('mobileGoodsReceipt.listMode') === 'all' ? 'all' : 'receivable'));
+
+  // 入庫実行後の処理(管理者設定)と、棚QRの確認状態
+  const [checkMode, setCheckMode] = useState<ReceiptLocationCheckMode>('none');
+  const [verify, setVerify] = useState<{ phase: 'ask' | 'mismatch' | 'invalid'; scanned?: ShelfQr } | null>(null);
+  useEffect(() => { receiptLocationCheckService.get().then(setCheckMode); }, []);
 
   // 入庫済みの数量修正・取消用
   const [fixOrder, setFixOrder] = useState<PurchaseOrderRow | null>(null);
@@ -145,6 +153,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
   const openReceiptForm = useCallback((order: PurchaseOrderRow) => {
     const remainingQuantity = remainingOf(order);
     setSelectedOrder(order);
+    setVerify(null);
     setReceiptFormData({
       received_quantity: remainingQuantity > 0 ? String(remainingQuantity) : '',
       ...inventoryService.getReceiptDestinationDefaults(order),
@@ -191,6 +200,7 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
     // 完了後の自動クローズを待たずに閉じた場合も、予約を取り消して次の入庫を受け付ける
     cancelClose();
     receiptSubmittingRef.current = false;
+    setVerify(null);
     setSelectedOrder(null);
   };
 
@@ -218,6 +228,34 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
       return;
     }
 
+    if (!selectedOrder) return;
+    // 棚QRで入庫先を確認する設定のときは、読み込みを求めてから入庫する
+    if (checkMode !== 'none') {
+      setVerify({ phase: 'ask' });
+      return;
+    }
+    await executeReceipt(receivedQuantity);
+  };
+
+  // 棚QRの読取結果を、入力されている倉庫・棚番と照合する。一致すれば入庫する
+  const handleVerifyScan = (text: string) => {
+    const scanned = parseShelfQr(text);
+    if (!scanned) {
+      setVerify({ phase: 'invalid' });
+      return;
+    }
+    const warehouse = receiptFormData.warehouse.trim();
+    const matches = scanned.shelf === receiptFormData.location.trim()
+      && (!scanned.warehouse || !warehouse || scanned.warehouse === warehouse);
+    if (!matches) {
+      setVerify({ phase: 'mismatch', scanned });
+      return;
+    }
+    setVerify(null);
+    void executeReceipt(parseInt(receiptFormData.received_quantity, 10));
+  };
+
+  const executeReceipt = async (receivedQuantity: number) => {
     if (!selectedOrder) return;
     // 連打や完了表示中の再送信で二重に入庫しないよう、処理が終わるまで送信を受け付けない
     if (receiptSubmittingRef.current) return;
@@ -467,9 +505,32 @@ const MobileGoodsReceiptPageContent = ({ dateDefaults }: { dateDefaults: Schedul
               </select>
             </div>
             <div className="mb-3"><ReceiptLocationMap warehouse={receiptFormData.warehouse} location={receiptFormData.location} cellSize={24} /></div>
+            {verify && (
+              <div className={`alert ${verify.phase === 'ask' ? 'alert-info' : 'alert-warning'}`} role="alert">
+                {verify.phase === 'ask' && <p className="mb-2">入庫先の棚のQRを読み込んでください。（倉庫: {receiptFormData.warehouse.trim() || '指定なし'} / 棚番: {receiptFormData.location.trim() || '指定なし'}）</p>}
+                {verify.phase === 'invalid' && <p className="mb-2">棚のQRではありません。もう一度読み込んでください。</p>}
+                {verify.phase === 'mismatch' && verify.scanned && (
+                  <p className="mb-2">
+                    読み込んだ棚（{verify.scanned.warehouse ? `${verify.scanned.warehouse} / ` : ''}{verify.scanned.shelf}）が、入力されている入庫先（{receiptFormData.warehouse.trim() ? `${receiptFormData.warehouse.trim()} / ` : ''}{receiptFormData.location.trim() || '棚番なし'}）と違います。
+                    {checkMode === 'strict' && ' この棚には入庫できません。'}
+                  </p>
+                )}
+                <div className="d-grid gap-2">
+                  <button type="button" className="btn btn-primary" onClick={() => startCameraScan(handleVerifyScan, 'field')}>
+                    <CameraIcon /> {verify.phase === 'ask' ? '棚のQRを読み込む' : '読み込み直す'}
+                  </button>
+                  {checkMode === 'warn' && verify.phase !== 'ask' && (
+                    <button type="button" className="btn btn-outline-danger" onClick={() => { setVerify(null); void executeReceipt(parseInt(receiptFormData.received_quantity, 10)); }}>
+                      違う棚だがそのまま入庫する
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-outline-secondary" onClick={() => setVerify(null)}>戻る</button>
+                </div>
+              </div>
+            )}
             {formError && <div className="alert alert-danger">{formError}</div>}
             {formSuccess && <div className="alert alert-success">{formSuccess}</div>}
-            <div className="d-grid gap-2 mt-4"><button type="submit" className="btn btn-primary">入庫実行</button><button type="button" className="btn btn-secondary" onClick={closeReceiptForm}>キャンセル</button></div>
+            <div className="d-grid gap-2 mt-4"><button type="submit" disabled={!!verify} className="btn btn-primary">入庫実行</button><button type="button" className="btn btn-secondary" onClick={closeReceiptForm}>キャンセル</button></div>
           </form>
         </div>
       </div>

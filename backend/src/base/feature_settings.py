@@ -84,6 +84,27 @@ def set_child_plan_mode(mode):
     _save_setting(CHILD_PLAN_MODE_SETTING, mode)
 
 
+# スマホの入庫画面で「入庫実行」を押した後の処理。
+#   none:   そのまま入庫する
+#   strict: 棚のQRを読み込ませ、入力されている倉庫・棚番と一致したときだけ入庫する
+#   warn:   棚のQRを読み込ませ、一致しなければ警告を出す(警告を確認したうえでそのまま入庫することもできる)
+RECEIPT_LOCATION_CHECK_SETTING = "receipt_location_check_mode"
+RECEIPT_LOCATION_CHECK_CHOICES = ("none", "strict", "warn")
+RECEIPT_LOCATION_CHECK_DEFAULT = "none"
+
+
+def get_receipt_location_check_mode():
+    value = _active_value(RECEIPT_LOCATION_CHECK_SETTING)
+    value = value.strip() if value else None
+    return value if value in RECEIPT_LOCATION_CHECK_CHOICES else RECEIPT_LOCATION_CHECK_DEFAULT
+
+
+def set_receipt_location_check_mode(mode):
+    if mode not in RECEIPT_LOCATION_CHECK_CHOICES:
+        raise KeyError(mode)
+    _save_setting(RECEIPT_LOCATION_CHECK_SETTING, mode)
+
+
 # 入庫予定・出庫予定の期間フィルタの初期値(今日からの相対日数)。空=指定なし。入庫・出庫で共通。
 SCHEDULE_DATE_FROM_OFFSET = "schedule_date_from_offset_days"
 SCHEDULE_DATE_TO_OFFSET = "schedule_date_to_offset_days"

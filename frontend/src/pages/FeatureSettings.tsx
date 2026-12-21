@@ -10,6 +10,8 @@ import pickingSearchFieldsService, { PICKING_SEARCH_FIELDS } from '../services/p
 import type { PickingSearchField } from '../services/pickingSearchFieldsService';
 import childPlanModeService, { CHILD_PLAN_MODES } from '../services/childPlanModeService';
 import type { ChildPlanMode } from '../services/childPlanModeService';
+import receiptLocationCheckService, { RECEIPT_LOCATION_CHECK_MODES } from '../services/receiptLocationCheckService';
+import type { ReceiptLocationCheckMode } from '../services/receiptLocationCheckService';
 import { WORKFLOW_TRACKS } from '../config/navigationConfig';
 import { NavIcon } from '../components/NavIcon';
 import {
@@ -54,6 +56,8 @@ const FeatureSettings: React.FC = () => {
   const [confirmDefaultLocation, setConfirmDefaultLocation] = useState<boolean | null>(null);
   const [mergePlans, setMergePlans] = useState<boolean | null>(null);
   const [childPlanMode, setChildPlanMode] = useState<ChildPlanMode | null>(null);
+  const [receiptCheckMode, setReceiptCheckMode] = useState<ReceiptLocationCheckMode | null>(null);
+  const [receiptCheckMessage, setReceiptCheckMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
   const [childPlanModeMessage, setChildPlanModeMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
   const [optionMessage, setOptionMessage] = useState<{ type: 'success' | 'danger'; text: string; target: 'location' | 'merge' } | null>(null);
 
@@ -194,6 +198,25 @@ const FeatureSettings: React.FC = () => {
     childPlanModeService.get().then(setChildPlanMode);
   }, []);
 
+  useEffect(() => {
+    receiptLocationCheckService.get().then(setReceiptCheckMode);
+  }, []);
+
+  const handleReceiptCheckChange = async (mode: ReceiptLocationCheckMode) => {
+    setReceiptCheckMessage(null);
+    try {
+      const result = await receiptLocationCheckService.update(mode);
+      setReceiptCheckMode(result.mode);
+      const label = RECEIPT_LOCATION_CHECK_MODES.find((m) => m.value === result.mode)?.label ?? result.mode;
+      setReceiptCheckMessage({ type: 'success', text: `スマホ入庫後の処理を「${label}」にしました。` });
+    } catch (err) {
+      setReceiptCheckMessage({
+        type: 'danger',
+        text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
+      });
+    }
+  };
+
   const handleChildPlanModeChange = async (mode: ChildPlanMode) => {
     setChildPlanModeMessage(null);
     try {
@@ -318,6 +341,37 @@ const FeatureSettings: React.FC = () => {
             {optionMessage?.target === 'location' && (
               <div className={`alert alert-${optionMessage.type} mt-3 mb-0 py-2`} role="alert">
                 {optionMessage.text}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="card shadow-sm mb-4">
+          <div className="card-body">
+            <h5 className="fw-bold mb-2">スマホ入庫後の処理</h5>
+            <p className="text-muted small mb-3">
+              スマホの入庫画面で「入庫実行」を押した後に、棚のQRで入庫先を確認するかを選びます。
+            </p>
+            {RECEIPT_LOCATION_CHECK_MODES.map((m) => (
+              <div className="form-check mb-2" key={m.value}>
+                <input
+                  className="form-check-input"
+                  type="radio"
+                  name="receipt-location-check"
+                  id={`receipt-location-check-${m.value}`}
+                  checked={receiptCheckMode === m.value}
+                  disabled={receiptCheckMode === null}
+                  onChange={() => handleReceiptCheckChange(m.value)}
+                />
+                <label className="form-check-label" htmlFor={`receipt-location-check-${m.value}`}>
+                  <span className="fw-bold">{m.label}</span>
+                  <span className="d-block text-muted small">{m.description}</span>
+                </label>
+              </div>
+            ))}
+            {receiptCheckMessage && (
+              <div className={`alert alert-${receiptCheckMessage.type} mt-3 mb-0 py-2`} role="alert">
+                {receiptCheckMessage.text}
               </div>
             )}
           </div>
