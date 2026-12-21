@@ -13,7 +13,7 @@ django-ranged-response==0.2.0
 django-static-md5url==0.1
 psycopg2-binary==2.9.13
 uuid6==2025.0.1
-django-debug-toolbar==8.0.0
+django-debug-toolbar==9.0.0
 django-cors-headers==4.9.0
 django-vite==3.2.0
 whitenoise[brotli]==6.12.0
