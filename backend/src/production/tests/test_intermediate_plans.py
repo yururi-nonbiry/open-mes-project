@@ -515,6 +515,33 @@ class ExpandIntermediatesTests(IntermediatePlanBase):
             plan.refresh_from_db()
             self.assertFalse(plan.expand_intermediates)
 
+    def _reset(self, plan):
+        url = reverse("production_api:production-plan-reset-materials", args=[plan.id])
+        return self.client.post(url, {}, format="json")
+
+    def test_pp_exp_17_reset_expands_leftover_plan_in_expand_mode(self):
+        """設定が「子計画を作らない」なら、展開されずに残った未着手の計画も読み込み直しで展開する。"""
+        plan = self._plan(planned_quantity=10)
+        feature_settings.set_child_plan_mode("expand")  # 一括変換を通らずに残った計画
+        response = self._reset(plan)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        plan.refresh_from_db()
+        self.assertTrue(plan.expand_intermediates)
+        self.assertEqual(
+            {m.material_id for m in plan.materials.all()}, {self.material_item1.code, self.material_item2.code}
+        )
+        self.assertFalse(ProductionPlan.objects.filter(parent_plan=plan, status="PENDING").exists())
+
+    def test_pp_exp_18_reset_keeps_plan_with_started_child_plan(self):
+        """着手済みの子計画がある計画は、読み込み直しても展開しない。"""
+        plan = self._plan(planned_quantity=10)
+        ProductionPlan.objects.filter(parent_plan=plan).update(status=ProductionPlan.Status.IN_PROGRESS)
+        feature_settings.set_child_plan_mode("expand")
+        self.assertEqual(self._reset(plan).status_code, status.HTTP_200_OK)
+        plan.refresh_from_db()
+        self.assertFalse(plan.expand_intermediates)
+        self.assertTrue(plan.materials.filter(material_id=self.intermediate.code).exists())
+
 
 class ChildPlanModeSettingTests(ProductionAPITestBase):
     """PP-EXP-SET-* : 管理画面の設定 (GET/PUT base/child-plan-mode/)。"""

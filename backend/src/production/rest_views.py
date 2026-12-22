@@ -15,6 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response  # Responseをインポート
 from rest_framework.views import APIView  # APIViewをインポート
 
+from base import feature_settings
 from base.pagination import StandardResultsSetPagination
 from base.feature_settings import apply_terms
 from base.responses import error_response
@@ -44,6 +45,8 @@ from .services import (
 from .services.intermediates import (
     arrange_intermediates_service,
     auto_arrange_intermediates,
+    can_convert_to_expand,
+    convert_to_expand,
     get_intermediate_requirements,
     material_required_quantities,
     trim_child_plans,
@@ -201,10 +204,14 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
             return error_response(
                 apply_terms("部品の引当がある生産計画の部品構成は初期化できません。先に引当を解除してください。")
             )
-        previous_required = material_required_quantities(plan)
-        snapshot_plan_materials(plan)
-        trim_child_plans(plan, previous_required)
-        auto_arrange_intermediates(plan)
+        if feature_settings.get_child_plan_mode() == "expand" and can_convert_to_expand(plan):
+            # 設定を変えたときの一括変換を通らずに残った計画は、ここで展開する構成に切り替える
+            convert_to_expand(plan)
+        else:
+            previous_required = material_required_quantities(plan)
+            snapshot_plan_materials(plan)
+            trim_child_plans(plan, previous_required)
+            auto_arrange_intermediates(plan)
         materials = ProductionPlanMaterial.objects.filter(production_plan=plan).select_related("material")
         return Response(
             {

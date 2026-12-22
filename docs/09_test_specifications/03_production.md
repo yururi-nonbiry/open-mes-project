@@ -276,6 +276,8 @@
 | PP-EXP-14 | 正常系 | 計画作成 | 設定=`per_plan` | 指定なしで作成 | falseで子計画を作る | |
 | PP-EXP-15 | 異常系 | `PATCH plans/{id}/` | 設定=`expand` | `expand_intermediates=true` | 400 | 計画ごとに選べるのは`per_plan`のときだけ |
 | PP-EXP-16 | 正常系 | 設定の変更 | 展開する既存計画 | 設定を`create`へ | 既存計画は変わらない | 新しい計画から適用 |
+| PP-EXP-17 | 正常系 | `POST plans/{id}/reset-materials/` | 設定=`expand`、展開されずに残った未着手の計画 | 読み込み直し | 展開する構成になり、未着手の子計画は中止 | |
+| PP-EXP-18 | 正常系 | `POST plans/{id}/reset-materials/` | 設定=`expand`、着手済みの子計画がある計画 | 読み込み直し | 展開せず、中間品のまま | |
 | PP-EXP-SET-01 | 正常系 | `GET base/child-plan-mode/` | 未設定 | 取得 | `{"mode": "create"}` | |
 | PP-EXP-SET-02 | 正常系/異常系 | `PUT base/child-plan-mode/` | 管理者 | expand / per_plan / create、不正値 | 200で反映、不正値は400 | |
 | PP-EXP-SET-03 | 異常系 | `PUT base/child-plan-mode/` | 一般ユーザー | expand | 403、設定は変わらない | |
