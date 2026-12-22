@@ -187,6 +187,15 @@ CORS設定（`django-cors-headers`）により、Vite開発サーバー（別オ
 - 本文がオブジェクトでない、`items` がない・配列でない・空
 - `items` が500件を超える
 
+## 部品構成の一括読み込み直し（管理者向け）
+
+画面は「管理者メニュー > 部品構成の一括読み込み直し」です。パスは `/api/production/` 配下で、`is_staff` のユーザーだけが使えます。
+
+| メソッド・パス | 内容 |
+|---|---|
+| `GET plans/bom-differences/` | 所要部品がBOMマスターと異なる未着手の計画の一覧。`differences`（部品ごとの `current` / `expected`。追加は `current`、削除は `expected` が `null`）と、対象外の理由 `blocker` を返す |
+| `POST plans/bulk-reset-materials/` | `{"plan_ids": [...]}` で指定した計画を読み込み直す。応答は計画ごとの `results`（`id` / `plan_name` / `success` / `message`）。一部が失敗しても HTTP 200 |
+
 ## その他の特徴
 
 - `django-filter` を使ったクエリパラメータによる一覧の絞り込みに対応しているエンドポイントがあります。
