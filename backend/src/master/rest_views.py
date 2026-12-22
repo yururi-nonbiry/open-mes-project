@@ -1,12 +1,14 @@
 import datetime
 from decimal import Decimal, InvalidOperation
 
+from django.db.models import Q
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from base.pagination import StandardResultsSetPagination
 from base.permissions import IsAuthenticatedCreateAdminChange
 from base.responses import error_response
 from base.viewsets import CustomSuccessMessageMixin
@@ -140,11 +142,32 @@ class BillOfMaterialViewSet(CustomSuccessMessageMixin, viewsets.ModelViewSet):
         "product__code", "material__code"
     )
     permission_classes = [IsAuthenticatedCreateAdminChange]
+    pagination_class = StandardResultsSetPagination
 
     def get_serializer_class(self):
         if self.action in ["list"]:
             return BillOfMaterialSerializer
         return BillOfMaterialCreateUpdateSerializer
+
+    def filter_queryset(self, queryset):
+        """一覧は search_product(親品目)・search_material(使用部品)のコードか名称の部分一致で絞り込む。"""
+        queryset = super().filter_queryset(queryset)
+        if self.action != "list":
+            return queryset
+        for field in ("product", "material"):
+            keyword = self.request.query_params.get(f"search_{field}", "").strip()
+            if keyword:
+                queryset = queryset.filter(
+                    Q(**{f"{field}__code__icontains": keyword}) | Q(**{f"{field}__name__icontains": keyword})
+                )
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        # page を指定したときだけページ分けする(指定なしは従来どおり {"data": [...]} で全件を返す)
+        if "page" not in request.query_params:
+            return super().list(request, *args, **kwargs)
+        page = self.paginate_queryset(self.filter_queryset(self.get_queryset()))
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
     @action(detail=False, methods=["get"])
     def explode(self, request):

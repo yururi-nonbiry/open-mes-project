@@ -14,6 +14,20 @@ export interface BillOfMaterial {
     updated_at?: string;
 }
 
+export interface BomSearch {
+    product: string;
+    material: string;
+}
+
+export interface BomPage {
+    results: BillOfMaterial[];
+    count: number;
+    total_pages: number;
+    current_page: number;
+    next: string | null;
+    previous: string | null;
+}
+
 export interface MasterItem {
     id: string;
     code: string;
@@ -52,9 +66,11 @@ export interface BomExplosion {
 }
 
 const bomService = {
-    getBillOfMaterials: async () => {
-        const data = await apiRequest<DataEnvelope>('/api/master/bill-of-materials/', {}, '使用部品マスターの取得に失敗しました');
-        return data.data as BillOfMaterial[];
+    getBillOfMaterials: (page: number, search: BomSearch) => {
+        const params = new URLSearchParams({ page: String(page) });
+        if (search.product) params.set('search_product', search.product);
+        if (search.material) params.set('search_material', search.material);
+        return apiRequest<BomPage>(`/api/master/bill-of-materials/?${params.toString()}`, {}, '使用部品マスターの取得に失敗しました');
     },
 
     createBillOfMaterial: (item: BillOfMaterial) =>

@@ -158,6 +158,9 @@
 | MST-BOM-07 | 正常系 | `GET bill-of-materials/` | BOM行が存在 | 一覧取得 | 200、`product`/`material`は品目コード、`product_name`/`material_name`/`material_unit`も含む | |
 | MST-BOM-08 | 正常系 | `DELETE bill-of-materials/{id}/` | 既存BOM行が存在 | 削除 | 200、DBから削除 | |
 | MST-BOM-09 | 異常系 | `DELETE items/{id}/` | `BillOfMaterial`から`material`として参照されているItem | 削除 | 400、BOM行は残存 | `on_delete=PROTECT`（MST-ITEM-08と同様のパターン） |
+| MST-BOM-10 | 正常系 | `GET bill-of-materials/?search_product=` / `?search_material=` | 複数のBOM行が存在 | コードまたは名称の一部で検索 | 200、該当行のみ。両方指定はAND | `page`なしは`{"data": [...]}` |
+| MST-BOM-11 | 正常系 | `GET bill-of-materials/?page=` | BOM行が26件以上 | ページを指定して取得 | 200、`results`が25件ずつ、`count`/`total_pages`/`current_page`を返す | |
+| MST-BOM-12 | 異常系 | `GET bill-of-materials/?page=` | - | 範囲外のページを指定 | 404 | |
 
 ### 5.8.1 多階層BOM（中間品・循環参照・展開、`master/tests/test_bill_of_material.py`）
 

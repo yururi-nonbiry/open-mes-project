@@ -4,13 +4,16 @@ import { t } from '../../utils/terms';
 
 interface BomMasterTableProps {
     items: BillOfMaterial[];
+    loading: boolean;
+    /** 検索条件で絞り込んでいるか(0件のときの文言を変える) */
+    isSearching: boolean;
     /** 既存の構成の変更・削除は管理者のみ。未指定ならボタンを出さない */
     onEdit?: (item: BillOfMaterial) => void;
     onDelete?: (id: string, product: string, material: string) => void;
     onExplode: (product: string) => void;
 }
 
-const BomMasterTable: React.FC<BomMasterTableProps> = ({ items, onEdit, onDelete, onExplode }) => {
+const BomMasterTable: React.FC<BomMasterTableProps> = ({ items, loading, isSearching, onEdit, onDelete, onExplode }) => {
     return (
         <div className="goods-receipt-table-card">
             <div className="table-responsive mb-0">
@@ -28,7 +31,11 @@ const BomMasterTable: React.FC<BomMasterTableProps> = ({ items, onEdit, onDelete
                         </tr>
                     </thead>
                     <tbody>
-                        {items.length > 0 ? items.map(item => (
+                        {loading ? (
+                            <tr>
+                                <td colSpan={8} className="text-center py-5 text-muted">読み込み中...</td>
+                            </tr>
+                        ) : items.length > 0 ? items.map(item => (
                             <tr key={item.id}>
                                 <td className="fw-bold text-dark">{item.product}</td>
                                 <td>{item.product_name || '—'}</td>
@@ -70,7 +77,9 @@ const BomMasterTable: React.FC<BomMasterTableProps> = ({ items, onEdit, onDelete
                         )) : (
                             <tr>
                                 <td colSpan={8} className="text-center py-5 text-muted">
-                                    {t('登録されている使用部品構成（BOM）はありません。')}
+                                    {isSearching
+                                        ? t('該当する使用部品構成（BOM）はありません。')
+                                        : t('登録されている使用部品構成（BOM）はありません。')}
                                 </td>
                             </tr>
                         )}

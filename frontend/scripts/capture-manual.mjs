@@ -1278,7 +1278,7 @@ const handleApi = async (route) => {
   }
 
   // マスタ管理
-  if (path === '/master/bill-of-materials/') return json({ data: BOM_ITEMS });
+  if (path === '/master/bill-of-materials/') return json({ count: BOM_ITEMS.length, total_pages: 1, current_page: 1, next: null, previous: null, results: BOM_ITEMS });
   if (path === '/master/bill-of-materials/explode/') return json({ data: BOM_EXPLOSION });
   if (path === '/master/items/') return json({ data: MASTER_ITEMS, results: MASTER_ITEMS });
   if (path === '/master/suppliers/') return json({ data: SUPPLIERS, results: SUPPLIERS });

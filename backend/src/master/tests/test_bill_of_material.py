@@ -52,6 +52,42 @@ class BillOfMaterialCrudTests(MasterAPITestBase):
         self.bom.refresh_from_db()
         self.assertEqual(str(self.bom.quantity), "5.250")
 
+    def test_mst_bom_10_search_by_code_or_name(self):
+        product = self.create_item(code="PROD-B", item_type="product", name="ギア箱")
+        material = self.create_item(code="MAT-B", item_type="material", name="ボルト")
+        self.create_bill_of_material(product=product, material=material)
+        self.create_bill_of_material(product=product, material=self.material)
+
+        def rows(**params):
+            response = self.client.get(self.list_url, params)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            return [(r["product"], r["material"]) for r in response.data["data"]]
+
+        self.assertEqual(rows(search_product="prod-b"), [("PROD-B", "MAT-A"), ("PROD-B", "MAT-B")])
+        self.assertEqual(rows(search_product="ギア"), [("PROD-B", "MAT-A"), ("PROD-B", "MAT-B")])
+        self.assertEqual(rows(search_material="mat-a"), [("PROD-A", "MAT-A"), ("PROD-B", "MAT-A")])
+        self.assertEqual(rows(search_material=" ボルト "), [("PROD-B", "MAT-B")])
+        self.assertEqual(rows(search_product="PROD-A", search_material="ボルト"), [])
+
+    def test_mst_bom_11_12_pagination(self):
+        for i in range(25):
+            material = self.create_item(code=f"MAT-P{i:02}", item_type="material", name=f"部品P{i}")
+            self.create_bill_of_material(product=self.product, material=material)
+
+        response = self.client.get(self.list_url, {"page": 2})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 26)
+        self.assertEqual(response.data["total_pages"], 2)
+        self.assertEqual(response.data["current_page"], 2)
+        self.assertEqual(len(response.data["results"]), 1)
+
+        response = self.client.get(self.list_url, {"page": 1, "search_material": "MAT-P"})
+        self.assertEqual(response.data["count"], 25)
+        self.assertEqual(response.data["total_pages"], 1)
+
+        response = self.client.get(self.list_url, {"page": 3})
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_mst_bom_07_list_shows_related_names(self):
         response = self.client.get(self.list_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
