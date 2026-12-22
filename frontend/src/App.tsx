@@ -48,6 +48,7 @@ const WarehouseLayoutCreation = lazy(() => import('./pages/WarehouseLayoutCreati
 const StockPurposeMaster = lazy(() => import('./pages/StockPurposeMaster'));
 const WorkCalendarMaster = lazy(() => import('./pages/WorkCalendarMaster'));
 const OrderDeletion = lazy(() => import('./pages/OrderDeletion'));
+const BomResync = lazy(() => import('./pages/BomResync'));
 const FeatureSettings = lazy(() => import('./pages/FeatureSettings'));
 const MobileDisplaySettings = lazy(() => import('./pages/MobileDisplaySettings'));
 const UsagePage = lazy(() => import('./pages/UsagePage'));
@@ -220,6 +221,7 @@ function AppContent() {
           <Route path="/master/work-calendar" element={<StaffRoute><WorkCalendarMaster /></StaffRoute>} />
           <Route path="/system/order-deletion" element={<StaffRoute><OrderDeletion /></StaffRoute>} />
           <Route path="/system/mobile-display-settings" element={<StaffRoute><MobileDisplaySettings /></StaffRoute>} />
+          <Route path="/system/bom-resync" element={<StaffRoute><BomResync /></StaffRoute>} />
           <Route path="/system/feature-settings" element={<StaffRoute><FeatureSettings /></StaffRoute>} />
         </Route>
 

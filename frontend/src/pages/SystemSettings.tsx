@@ -61,6 +61,13 @@ const SETTING_ITEMS: SettingMenuItem[] = [
     description: '入庫予定・出庫予定を削除します。誤操作防止のため、一般の入出庫画面には削除操作がありません。',
     icon: 'settings',
   },
+  {
+    path: '/system/bom-resync',
+    title: '部品構成の一括読み込み直し',
+    tag: 'BOM反映',
+    description: 'BOMマスターの変更を、未着手の生産計画の部品構成へまとめて反映します。',
+    icon: 'settings',
+  },
 ];
 
 registerTermTarget(SETTING_ITEMS);
@@ -74,7 +81,7 @@ const SystemSettings = () => {
             <div className="step-card-header">
               <div className="step-card-badges">
                 <span className="step-number-badge">
-                  {['①', '②', '③', '④', '⑤', '⑥', '⑦'][idx] || `(${idx + 1})`}
+                  {['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧'][idx] || `(${idx + 1})`}
                 </span>
                 <span className="step-tag-label">{item.tag}</span>
               </div>

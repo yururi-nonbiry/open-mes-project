@@ -1,5 +1,7 @@
 import authFetch, { apiRequest, buildQueryString, handleError, toRelativeApiPath } from '../utils/api';
 import {
+    BomOutdatedPlan,
+    BomReloadResult,
     ProductionPlan,
     PaginationData,
     ProductionPlanFilters,
@@ -200,6 +202,18 @@ const productionService = {
             `/api/production/plans/${planId}/reset-materials/`,
             { method: 'POST' },
             t('部品構成の初期化に失敗しました。')
+        ),
+
+    /** 部品構成がBOMマスターと異なる未着手の計画(管理者専用) */
+    getBomDifferences: () =>
+        apiRequest<BomOutdatedPlan[]>('/api/production/plans/bom-differences/', {}, t('部品構成の差異の取得に失敗しました。')),
+
+    /** 選んだ未着手の計画の部品構成をまとめて読み込み直す(管理者専用) */
+    bulkResetPlanMaterials: (planIds: string[]) =>
+        apiRequest<{ results: BomReloadResult[] }>(
+            '/api/production/plans/bulk-reset-materials/',
+            { method: 'POST', body: JSON.stringify({ plan_ids: planIds }) },
+            t('部品構成の読み込み直しに失敗しました。')
         ),
 
     /** 歩留まり・ロス等の不足分を追加出庫する(引当を経ずに即時出庫) */

@@ -282,6 +282,20 @@
 | PP-EXP-SET-02 | 正常系/異常系 | `PUT base/child-plan-mode/` | 管理者 | expand / per_plan / create、不正値 | 200で反映、不正値は400 | |
 | PP-EXP-SET-03 | 異常系 | `PUT base/child-plan-mode/` | 一般ユーザー | expand | 403、設定は変わらない | |
 
+### 5.11b BOM変更の一括反映（`GET plans/bom-differences/`・`POST plans/bulk-reset-materials/`、`production/tests/test_bom_resync.py`）
+
+| ケースID | 分類 | 前提条件 | 入力 | 期待結果 | 備考 |
+|---|---|---|---|---|---|
+| PP-RESYNC-01 | 正常系 | BOMマスターを変更 | 差異の取得 | 変更の影響を受ける未着手の計画と差分だけを返す | |
+| PP-RESYNC-02 | 正常系 | 差異のある計画が2件 | 1件を選んで読み込み直し | 選んだ計画だけ更新 | |
+| PP-RESYNC-03 | 異常系 | 進行中の計画 | 読み込み直し | 一覧に出ず、指定しても変更しない | 対象は未着手のみ |
+| PP-RESYNC-04 | 異常系 | 引当あり | 読み込み直し | 対象外の理由を返し、変更しない | |
+| PP-RESYNC-05 | 正常系 | 親子の計画 | 両方を選んで読み込み直し | 親から処理し、中止された子計画は変更しない | |
+| PP-RESYNC-06 | 正常系 | 中間品を「在庫を使う」に決定済み | 読み込み直し | 手配方法を引き継ぐ | 個別の読み込み直しは未決定に戻る |
+| PP-RESYNC-07 | 正常系 | 展開する計画、下位のBOMを変更 | 読み込み直し | 材料まで反映し、差異がなくなる | 小数3桁へ丸めて比較 |
+| PP-RESYNC-08 | 異常系 | 一般ユーザー | 取得・読み込み直し | 403、変更しない | |
+| PP-RESYNC-09 | 異常系 | 製品のBOMが未登録で、部品を手で登録した計画 | 読み込み直し | 対象外の理由を返し、部品構成を消さない | |
+
 ### 5.12 生産計画の用途（`ProductionPlan.purpose`、`production/tests/test_purpose_priority.py`）
 
 | ケースID | 分類 | 前提条件 | 入力 | 期待結果 | 備考 |

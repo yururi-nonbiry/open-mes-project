@@ -43,7 +43,7 @@ export type NavIconName =
   | 'clipboard-check';
 
 
-export const CIRCLED_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+export const CIRCLED_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
 
 export function getCircledNumber(indexZeroBased: number): string {
   return CIRCLED_NUMBERS[indexZeroBased] || `(${indexZeroBased + 1})`;
@@ -546,8 +546,8 @@ export const NAV_CATEGORIES: NavCategory[] = [
     id: 'admin',
     label: '管理者メニュー',
     shortLabel: '管理者設定',
-    badgeLabel: '管理・設定 8項目',
-    flowSummary: '① 倉庫レイアウト　② 在庫用途　③ 棚番QR作成　④ QRアクション　⑤ システム設定　⑥ ユーザー管理　⑦ セキュリティ　⑧ 有効機能設定',
+    badgeLabel: '管理・設定 11項目',
+    flowSummary: '① 倉庫レイアウト　② 在庫用途　③ 稼働日カレンダー　④ 棚番QR作成　⑤ 入出庫予定の削除　⑥ QRアクション　⑦ システム設定　⑧ ユーザー管理　⑨ セキュリティ　⑩ 有効機能設定　⑪ 部品構成の一括読み込み直し',
     icon: 'admin',
     staffOnly: true,
     theme: {
@@ -726,6 +726,22 @@ export const NAV_CATEGORIES: NavCategory[] = [
         ],
         stepTag: 'フロー有効化',
         description: '全体業務フロー（フロー①〜③）の表示・グレーアウト・非表示を設定します',
+        icon: 'settings',
+        staffOnly: true,
+      },
+      {
+        path: '/system/bom-resync',
+        label: '部品構成の一括読み込み直し',
+        pageTitle: '部品構成の一括読み込み直し（BOM変更の反映）',
+        pageSubtitle:
+          'BOMマスターの変更を、未着手の生産計画の部品構成へまとめて反映します。',
+        guideSteps: [
+          '一覧で計画ごとの差異を確認',
+          '反映する計画を選択（引当がある計画は対象外）',
+          '「選択した計画を読み込み直す」を押す',
+        ],
+        stepTag: 'BOM反映',
+        description: 'BOMマスターの変更を未着手の生産計画へまとめて反映します',
         icon: 'settings',
         staffOnly: true,
       },

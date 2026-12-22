@@ -15,7 +15,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response  # Responseをインポート
 from rest_framework.views import APIView  # APIViewをインポート
 
-from base import feature_settings
 from base.pagination import StandardResultsSetPagination
 from base.feature_settings import apply_terms
 from base.responses import error_response
@@ -38,24 +37,27 @@ from .services import (
     issue_additional_materials_service,
     release_material_allocation_service,
     simulate_parts_supply,
-    snapshot_plan_materials,
     update_material_allocation_status_service,
     update_production_progress_service,
 )
 from .services.intermediates import (
     arrange_intermediates_service,
     auto_arrange_intermediates,
-    can_convert_to_expand,
-    convert_to_expand,
     get_intermediate_requirements,
     material_required_quantities,
     trim_child_plans,
+)
+from .services.bom_resync import (
+    bulk_reload_plan_materials,
+    find_outdated_plans,
+    reload_blocker,
+    reload_plan_materials,
 )
 from .services.bulk_allocation import bulk_allocate_materials, get_allocation_overview
 from .services.deadline_allocation import allocate_by_deadline
 from .services.queries import get_required_parts_for_plans
 from .services.merge import find_merge_groups, merge_blocker, merge_plans, release_merged_plans, unmerge_plan
-from .services.materials import allocated_quantity_by_material, normal_allocations
+from .services.materials import allocated_quantity_by_material
 
 
 class ProductionPlanApiPagination(StandardResultsSetPagination):
@@ -197,21 +199,9 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
         """
         plan = self.get_object()
         ensure_plan_materials_editable(plan)
-        # 統合計画の所要部品は元計画の(計画ごとに編集した)所要量の合計のため、BOMマスターの構成で上書きさせない
-        if plan.merged_plans.exists():
-            return error_response("統合計画の部品構成は初期化できません。変更する場合は統合を解除してください。")
-        if normal_allocations(plan.material_allocations.all()).exists():
-            return error_response(
-                apply_terms("部品の引当がある生産計画の部品構成は初期化できません。先に引当を解除してください。")
-            )
-        if feature_settings.get_child_plan_mode() == "expand" and can_convert_to_expand(plan):
-            # 設定を変えたときの一括変換を通らずに残った計画は、ここで展開する構成に切り替える
-            convert_to_expand(plan)
-        else:
-            previous_required = material_required_quantities(plan)
-            snapshot_plan_materials(plan)
-            trim_child_plans(plan, previous_required)
-            auto_arrange_intermediates(plan)
+        if blocker := reload_blocker(plan):
+            return error_response(blocker)
+        reload_plan_materials(plan)
         materials = ProductionPlanMaterial.objects.filter(production_plan=plan).select_related("material")
         return Response(
             {
@@ -219,6 +209,36 @@ class ProductionPlanViewSet(viewsets.ModelViewSet):
                 "data": ProductionPlanMaterialSerializer(materials, many=True).data,
             }
         )
+
+    @action(detail=False, methods=["get"], url_path="bom-differences", permission_classes=[permissions.IsAdminUser])
+    def bom_differences(self, request):
+        """所要部品がBOMマスターと異なる未着手の計画と、その差分を返します(管理者専用)。"""
+        return Response(
+            [
+                {
+                    "id": str(row["plan"].id),
+                    "plan_name": row["plan"].plan_name,
+                    "product_code": row["plan"].product_id,
+                    "planned_quantity": row["plan"].planned_quantity,
+                    "planned_start_datetime": row["plan"].planned_start_datetime,
+                    "parent_plan_name": row["plan"].parent_plan.plan_name if row["plan"].parent_plan else None,
+                    "differences": row["differences"],
+                    "blocker": row["blocker"],
+                }
+                for row in find_outdated_plans()
+            ]
+        )
+
+    @action(
+        detail=False, methods=["post"], url_path="bulk-reset-materials", permission_classes=[permissions.IsAdminUser]
+    )
+    def bulk_reset_materials(self, request):
+        """選んだ未着手の計画の部品構成を、BOMマスターからまとめて読み込み直します(管理者専用)。"""
+        try:
+            plans = self._plans_from_ids(request.data.get("plan_ids"))
+        except ValueError as e:
+            return error_response(e)
+        return Response({"results": bulk_reload_plan_materials(plans)})
 
     @action(detail=True, methods=["post"], url_path="issue-additional-materials")
     def issue_additional_materials(self, request, pk=None):

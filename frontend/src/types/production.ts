@@ -349,3 +349,30 @@ export interface MergeCandidateGroup {
     earliest_end_datetime: string;
     plans: { id: string; plan_name: string; planned_quantity: number; planned_end_datetime: string }[];
 }
+
+/** 所要部品とBOMマスターの差。current が null なら追加、expected が null なら削除 */
+export interface BomDifference {
+    material_code: string;
+    material_name: string;
+    current: number | null;
+    expected: number | null;
+}
+
+export interface BomOutdatedPlan {
+    id: string;
+    plan_name: string;
+    product_code: string;
+    planned_quantity: number;
+    planned_start_datetime: string | null;
+    parent_plan_name: string | null;
+    differences: BomDifference[];
+    /** 読み込み直せない理由。読み込み直せる場合は null */
+    blocker: string | null;
+}
+
+export interface BomReloadResult {
+    id: string;
+    plan_name: string;
+    success: boolean;
+    message: string;
+}
