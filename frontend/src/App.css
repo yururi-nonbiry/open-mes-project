@@ -3429,6 +3429,34 @@ main .card>.card-header {
     box-shadow: 0 0 0 1px #ef4444;
 }
 
+/* 未保存の変更箇所(保存すると消える) */
+.feature-flow-setting-card.is-unsaved {
+    border-color: #f59e0b;
+    box-shadow: 0 0 0 1px #f59e0b !important;
+}
+
+.feature-flow-setting-card.is-unsaved > .card-header,
+.feature-flow-setting-card.is-unsaved .feature-visibility-option-box.selected {
+    background: #fffbeb;
+}
+
+.feature-flow-setting-card.is-unsaved .feature-visibility-option-box.selected {
+    border-color: #f59e0b;
+    box-shadow: 0 0 0 1px #f59e0b;
+}
+
+.form-control.setting-unsaved,
+.form-control.setting-unsaved:focus {
+    border-color: #f59e0b;
+    background-color: #fffbeb;
+}
+
+.form-check.setting-unsaved {
+    background: #fffbeb;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px #f59e0b;
+}
+
 .feature-visibility-option-box .opt-label {
     font-size: 0.92rem;
     color: #1e293b;

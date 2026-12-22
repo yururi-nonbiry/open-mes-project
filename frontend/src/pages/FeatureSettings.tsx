@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Modal } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import inventoryService from '../services/inventoryService';
 import { ApiError, describeError } from '../utils/api';
@@ -48,15 +50,22 @@ const VISIBILITY_OPTIONS: { value: FlowVisibility; label: string; icon: string; 
 // 呼び方を変えられる用語(label は変更前の語)
 const TERM_FIELDS: { key: TermKey; label: string }[] = (Object.keys(TERM_DEFAULTS) as TermKey[]).map((key) => ({ key, label: TERM_DEFAULTS[key] }));
 
+const SAVING_TEXT = '設定を保存しています。このままお待ちください。';
+
+const UnsavedBadge: React.FC = () => <span className="badge text-bg-warning ms-2">未保存</span>;
+
 const FeatureSettings: React.FC = () => {
   const [settings, setSettings] = useState<WorkflowFeatureSettings>(getWorkflowFeatureSettings);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
+  // サーバーに保存されている値。画面の値との違いが「未保存の変更」(読み込みが終わるまでは null)
+  const [savedSettings, setSavedSettings] = useState<WorkflowFeatureSettings | null>(null);
+  // 保存中に出すモーダルの文言(null なら保存していない)
+  const [savingText, setSavingText] = useState<string | null>(null);
 
   // 入庫時のデフォルト棚番登録の確認(サーバー側に保存。全端末・全ユーザーに適用)
   const [confirmDefaultLocation, setConfirmDefaultLocation] = useState<boolean | null>(null);
   const [mergePlans, setMergePlans] = useState<boolean | null>(null);
   const [childPlanMode, setChildPlanMode] = useState<ChildPlanMode | null>(null);
-  const [childPlanModeSaving, setChildPlanModeSaving] = useState(false);
   const [receiptCheckMode, setReceiptCheckMode] = useState<ReceiptLocationCheckMode | null>(null);
   const [receiptCheckMessage, setReceiptCheckMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
   const [childPlanModeMessage, setChildPlanModeMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
@@ -65,14 +74,15 @@ const FeatureSettings: React.FC = () => {
   // 入庫・出庫の予定日フィルタの初期値(今日からの相対日数。空欄=指定なし。サーバー側に保存)
   const [dateFromOffset, setDateFromOffset] = useState('');
   const [dateToOffset, setDateToOffset] = useState('');
-  const [dateDefaultsLoaded, setDateDefaultsLoaded] = useState(false);
+  const [savedDateOffsets, setSavedDateOffsets] = useState<{ from: number | null; to: number | null } | null>(null);
+  const dateDefaultsLoaded = savedDateOffsets !== null;
   const [dateDefaultsMessage, setDateDefaultsMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
 
   useEffect(() => {
     scheduleDateDefaultsService.getOffsets().then((o) => {
       setDateFromOffset(o.schedule_date_from_offset_days === null ? '' : String(o.schedule_date_from_offset_days));
       setDateToOffset(o.schedule_date_to_offset_days === null ? '' : String(o.schedule_date_to_offset_days));
-      setDateDefaultsLoaded(true);
+      setSavedDateOffsets({ from: o.schedule_date_from_offset_days, to: o.schedule_date_to_offset_days });
     });
   }, []);
 
@@ -90,19 +100,27 @@ const FeatureSettings: React.FC = () => {
       setDateDefaultsMessage({ type: 'danger', text: '相対日数は整数で入力してください（空欄は指定なし）。' });
       return;
     }
+    setSavingText(SAVING_TEXT);
     try {
       await scheduleDateDefaultsService.updateOffsets({
         schedule_date_from_offset_days: from,
         schedule_date_to_offset_days: to,
       });
+      setSavedDateOffsets({ from, to });
       setDateDefaultsMessage({ type: 'success', text: '予定日の初期値を保存しました。次に画面を開いたときから反映されます。' });
     } catch (err) {
       setDateDefaultsMessage({
         type: 'danger',
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
+    } finally {
+      setSavingText(null);
     }
   };
+
+  // 不正な値(undefined)も「変更あり」にして、保存時の入力チェックを表示できるようにする
+  const dateFromChanged = savedDateOffsets !== null && parseOffset(dateFromOffset) !== savedDateOffsets.from;
+  const dateToChanged = savedDateOffsets !== null && parseOffset(dateToOffset) !== savedDateOffsets.to;
 
   const datePreview = (value: string) => {
     const n = parseOffset(value);
@@ -112,10 +130,14 @@ const FeatureSettings: React.FC = () => {
 
   // スマホのピッキング画面のキーワード検索の対象項目(サーバー側に保存)
   const [searchFields, setSearchFields] = useState<PickingSearchField[] | null>(null);
+  const [savedSearchFields, setSavedSearchFields] = useState<PickingSearchField[] | null>(null);
   const [searchFieldsMessage, setSearchFieldsMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
 
   useEffect(() => {
-    pickingSearchFieldsService.get().then(setSearchFields);
+    pickingSearchFieldsService.get().then((fields) => {
+      setSearchFields(fields);
+      setSavedSearchFields(fields);
+    });
   }, []);
 
   const toggleSearchField = (key: PickingSearchField, checked: boolean) => {
@@ -125,21 +147,32 @@ const FeatureSettings: React.FC = () => {
   const handleSaveSearchFields = async () => {
     if (!searchFields) return;
     setSearchFieldsMessage(null);
+    setSavingText(SAVING_TEXT);
     try {
       const saved = await pickingSearchFieldsService.update(searchFields);
       setSearchFields(saved.fields);
+      setSavedSearchFields(saved.fields);
       setSearchFieldsMessage({ type: 'success', text: '検索対象を保存しました。次に画面を開いたときから反映されます。' });
     } catch (err) {
       setSearchFieldsMessage({
         type: 'danger',
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
+    } finally {
+      setSavingText(null);
     }
   };
 
+  // 選んだ順は問わず、項目ごとのチェックの有無で比べる
+  const isSearchFieldChanged = (key: PickingSearchField) =>
+    savedSearchFields !== null && !!searchFields?.includes(key) !== savedSearchFields.includes(key);
+  const searchFieldsChanged = PICKING_SEARCH_FIELDS.some(({ key }) => isSearchFieldChanged(key));
+
   // 画面・メッセージでの用語の呼び方(サーバー側に保存)
   const [termInputs, setTermInputs] = useState<Terms>(getTerms);
-  const [termSaving, setTermSaving] = useState(false);
+  const [savedTerms, setSavedTerms] = useState<Terms>(getTerms);
+  const isTermChanged = (key: TermKey) => termInputs[key].trim() !== savedTerms[key];
+  const termsChanged = TERM_FIELDS.some(({ key }) => isTermChanged(key));
   const [termMessage, setTermMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
 
   const handleSaveTerms = async () => {
@@ -153,11 +186,15 @@ const FeatureSettings: React.FC = () => {
       }
       payload[key] = value;
     }
-    setTermSaving(true);
+    setSavingText(SAVING_TEXT);
     try {
       const saved = await terminologyService.update(payload);
+      // alert は画面の更新を止めるため、先にモーダルを閉じて描画させる
+      flushSync(() => setSavingText(null));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
       window.alert('用語の呼び方を保存しました。画面を更新します。');
       setTermInputs(saved);
+      setSavedTerms(saved);
       setTerms(saved); // 変更があれば画面全体が描き直される
     } catch (err) {
       setTermMessage({
@@ -165,7 +202,7 @@ const FeatureSettings: React.FC = () => {
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
     } finally {
-      setTermSaving(false);
+      setSavingText(null);
     }
   };
 
@@ -178,6 +215,7 @@ const FeatureSettings: React.FC = () => {
 
   const handleConfirmDefaultLocationChange = async (enabled: boolean) => {
     setOptionMessage(null);
+    setSavingText(SAVING_TEXT);
     try {
       const result = await inventoryService.updateFeatureOptions({ confirm_register_default_location: enabled });
       setConfirmDefaultLocation(result.confirm_register_default_location);
@@ -192,6 +230,8 @@ const FeatureSettings: React.FC = () => {
         type: 'danger',
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
+    } finally {
+      setSavingText(null);
     }
   };
 
@@ -205,6 +245,7 @@ const FeatureSettings: React.FC = () => {
 
   const handleReceiptCheckChange = async (mode: ReceiptLocationCheckMode) => {
     setReceiptCheckMessage(null);
+    setSavingText(SAVING_TEXT);
     try {
       const result = await receiptLocationCheckService.update(mode);
       setReceiptCheckMode(result.mode);
@@ -215,13 +256,14 @@ const FeatureSettings: React.FC = () => {
         type: 'danger',
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
+    } finally {
+      setSavingText(null);
     }
   };
 
   const handleChildPlanModeChange = async (mode: ChildPlanMode) => {
-    if (childPlanModeSaving) return;
     setChildPlanModeMessage(null);
-    setChildPlanModeSaving(true);
+    setSavingText('設定を保存しています。未着手の既存計画を変更するため、計画が多いと時間がかかります。このままお待ちください。');
     try {
       const result = await childPlanModeService.update(mode);
       setChildPlanMode(result.mode);
@@ -240,12 +282,13 @@ const FeatureSettings: React.FC = () => {
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
     } finally {
-      setChildPlanModeSaving(false);
+      setSavingText(null);
     }
   };
 
   const handleMergePlansChange = async (enabled: boolean) => {
     setOptionMessage(null);
+    setSavingText(SAVING_TEXT);
     try {
       const result = await inventoryService.updateFeatureOptions({ merge_plans_on_allocation: enabled });
       setMergePlans(result.merge_plans_on_allocation);
@@ -260,6 +303,8 @@ const FeatureSettings: React.FC = () => {
         type: 'danger',
         text: err instanceof ApiError ? err.message : '設定の保存中に通信エラーが発生しました。',
       });
+    } finally {
+      setSavingText(null);
     }
   };
 
@@ -273,28 +318,39 @@ const FeatureSettings: React.FC = () => {
 
   // 業務フローの表示設定はサーバーに保存し、全ユーザー・全端末で共通にする
   useEffect(() => {
-    loadWorkflowFeatureSettings().then(setSettings);
+    loadWorkflowFeatureSettings().then((loaded) => {
+      setSettings(loaded);
+      setSavedSettings(loaded);
+    });
   }, []);
+
+  const isFlowChanged = (trackId: FlowTrackId) =>
+    savedSettings !== null && settings[trackId] !== savedSettings[trackId];
+  const flowsChanged = WORKFLOW_TRACKS.some((track) => isFlowChanged(track.id as FlowTrackId));
+
+  const saveFlows = async (next: WorkflowFeatureSettings, successText: string) => {
+    setSaveMessage(null);
+    setSavingText(SAVING_TEXT);
+    try {
+      await saveWorkflowFeatureSettings(next);
+      setSavedSettings(next);
+      setSaveMessage({ type: 'success', text: successText });
+    } catch (err) {
+      setSaveMessage({ type: 'danger', text: describeError(err) });
+    } finally {
+      setSavingText(null);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      await saveWorkflowFeatureSettings(settings);
-      setSaveMessage('有効機能設定を保存しました。トップページの全体業務フローに反映されています。');
-    } catch (err) {
-      setSaveMessage(describeError(err));
-    }
+    await saveFlows(settings, '有効機能設定を保存しました。トップページの全体業務フローに反映されています。');
   };
 
   const handleReset = async () => {
     if (window.confirm('すべてのフローを表示（初期設定）に戻しますか？')) {
       setSettings({ ...DEFAULT_WORKFLOW_FEATURE_SETTINGS });
-      try {
-        await saveWorkflowFeatureSettings({ ...DEFAULT_WORKFLOW_FEATURE_SETTINGS });
-        setSaveMessage('設定を初期状態（すべて表示）に戻しました。');
-      } catch (err) {
-        setSaveMessage(describeError(err));
-      }
+      await saveFlows({ ...DEFAULT_WORKFLOW_FEATURE_SETTINGS }, '設定を初期状態（すべて表示）に戻しました。');
     }
   };
 
@@ -318,14 +374,16 @@ const FeatureSettings: React.FC = () => {
         </div>
 
         {saveMessage && (
-          <div className="alert alert-success d-flex align-items-center justify-content-between mb-4" role="alert">
+          <div className={`alert alert-${saveMessage.type} d-flex align-items-center justify-content-between mb-4`} role="alert">
             <div className="d-flex align-items-center gap-2">
-              <NavIcon name="check-circle" size={18} />
-              <span>{saveMessage}</span>
+              <NavIcon name={saveMessage.type === 'success' ? 'check-circle' : 'x-circle'} size={18} />
+              <span>{saveMessage.text}</span>
             </div>
-            <Link to="/" className="btn btn-sm btn-outline-success fw-bold">
-              トップページで確認 →
-            </Link>
+            {saveMessage.type === 'success' && (
+              <Link to="/" className="btn btn-sm btn-outline-success fw-bold">
+                トップページで確認 →
+              </Link>
+            )}
           </div>
         )}
 
@@ -404,7 +462,7 @@ const FeatureSettings: React.FC = () => {
                   name="child-plan-mode"
                   id={`child-plan-mode-${m.value}`}
                   checked={childPlanMode === m.value}
-                  disabled={childPlanMode === null || childPlanModeSaving}
+                  disabled={childPlanMode === null}
                   onChange={() => handleChildPlanModeChange(m.value)}
                 />
                 <label className="form-check-label" htmlFor={`child-plan-mode-${m.value}`}>
@@ -413,12 +471,6 @@ const FeatureSettings: React.FC = () => {
                 </label>
               </div>
             ))}
-            {childPlanModeSaving && (
-              <div className="alert alert-info mt-3 mb-0 py-2 d-flex align-items-center" role="status">
-                <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
-                設定を保存しています。未着手の既存計画を変更するため、計画が多いと時間がかかります。このままお待ちください。
-              </div>
-            )}
             {childPlanModeMessage && (
               <div className={`alert alert-${childPlanModeMessage.type} mt-3 mb-0 py-2`} role="alert">
                 {childPlanModeMessage.text}
@@ -470,10 +522,11 @@ const FeatureSettings: React.FC = () => {
             <div className="row g-3 align-items-end">
               <div className="col-12 col-md-4">
                 <label className="form-label fw-bold" htmlFor="schedule-date-from-offset">開始日（今日から何日後）</label>
+                {dateFromChanged && <UnsavedBadge />}
                 <input
                   type="number"
                   step="1"
-                  className="form-control"
+                  className={`form-control ${dateFromChanged ? 'setting-unsaved' : ''}`}
                   id="schedule-date-from-offset"
                   value={dateFromOffset}
                   placeholder="指定なし"
@@ -484,10 +537,11 @@ const FeatureSettings: React.FC = () => {
               </div>
               <div className="col-12 col-md-4">
                 <label className="form-label fw-bold" htmlFor="schedule-date-to-offset">終了日（今日から何日後）</label>
+                {dateToChanged && <UnsavedBadge />}
                 <input
                   type="number"
                   step="1"
-                  className="form-control"
+                  className={`form-control ${dateToChanged ? 'setting-unsaved' : ''}`}
                   id="schedule-date-to-offset"
                   value={dateToOffset}
                   placeholder="指定なし"
@@ -500,7 +554,7 @@ const FeatureSettings: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-primary fw-bold"
-                  disabled={!dateDefaultsLoaded}
+                  disabled={!dateFromChanged && !dateToChanged}
                   onClick={handleSaveDateDefaults}
                 >
                   初期値を保存
@@ -525,7 +579,7 @@ const FeatureSettings: React.FC = () => {
             <div className="row g-2 mb-3">
               {PICKING_SEARCH_FIELDS.map(({ key, label }) => (
                 <div className="col-6 col-md-3" key={key}>
-                  <div className="form-check">
+                  <div className={`form-check ${isSearchFieldChanged(key) ? 'setting-unsaved' : ''}`}>
                     <input
                       className="form-check-input"
                       type="checkbox"
@@ -535,6 +589,7 @@ const FeatureSettings: React.FC = () => {
                       onChange={(e) => toggleSearchField(key, e.target.checked)}
                     />
                     <label className="form-check-label" htmlFor={`picking-search-${key}`}>{label}</label>
+                    {isSearchFieldChanged(key) && <UnsavedBadge />}
                   </div>
                 </div>
               ))}
@@ -542,7 +597,7 @@ const FeatureSettings: React.FC = () => {
             <button
               type="button"
               className="btn btn-primary fw-bold"
-              disabled={searchFields === null}
+              disabled={!searchFieldsChanged}
               onClick={handleSaveSearchFields}
             >
               検索対象を保存
@@ -566,9 +621,10 @@ const FeatureSettings: React.FC = () => {
               {TERM_FIELDS.map(({ key, label }) => (
                 <div className="col-12 col-md-3" key={key}>
                   <label className="form-label fw-bold" htmlFor={`term-${key}`}>「{label}」の呼び方</label>
+                  {isTermChanged(key) && <UnsavedBadge />}
                   <input
                     type="text"
-                    className="form-control"
+                    className={`form-control ${isTermChanged(key) ? 'setting-unsaved' : ''}`}
                     id={`term-${key}`}
                     maxLength={10}
                     value={termInputs[key]}
@@ -580,7 +636,7 @@ const FeatureSettings: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-primary fw-bold"
-                  disabled={termSaving}
+                  disabled={!termsChanged}
                   onClick={handleSaveTerms}
                 >
                   呼び方を保存
@@ -602,7 +658,9 @@ const FeatureSettings: React.FC = () => {
               return (
                 <div
                   key={track.id}
-                  className={`card shadow-sm mb-3 feature-flow-setting-card status-${currentVal}`}
+                  className={`card shadow-sm mb-3 feature-flow-setting-card status-${currentVal} ${
+                    isFlowChanged(track.id as FlowTrackId) ? 'is-unsaved' : ''
+                  }`}
                   style={
                     {
                       '--card-accent': track.accentColor,
@@ -610,7 +668,7 @@ const FeatureSettings: React.FC = () => {
                     } as React.CSSProperties
                   }
                 >
-                  <div className="card-header bg-white d-flex align-items-center justify-content-between flex-wrap gap-2 py-3">
+                  <div className="card-header d-flex align-items-center justify-content-between flex-wrap gap-2 py-3">
                     <div className="d-flex align-items-center gap-2">
                       <span
                         className="badge rounded-pill text-white fw-bold px-3 py-2"
@@ -625,6 +683,7 @@ const FeatureSettings: React.FC = () => {
                     </div>
 
                     <div className="current-status-tag">
+                      {isFlowChanged(track.id as FlowTrackId) && <span className="badge text-bg-warning me-2">未保存</span>}
                       {currentVal === 'visible' && (
                         <span className="badge bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-1">
                           ● 表示中
@@ -703,13 +762,21 @@ const FeatureSettings: React.FC = () => {
               <Link to="/" className="btn btn-outline-primary">
                 トップへ戻る
               </Link>
-              <button type="submit" className="btn btn-primary px-4 fw-bold">
+              <button type="submit" className="btn btn-primary px-4 fw-bold" disabled={!flowsChanged}>
                 設定を保存する
               </button>
             </div>
           </div>
         </form>
       </div>
+
+      {/* 保存が終わるまで閉じられず、ほかの操作もできない */}
+      <Modal show={savingText !== null} backdrop="static" keyboard={false} animation={false} centered aria-label="保存中">
+        <Modal.Body className="d-flex align-items-center gap-3" role="status">
+          <span className="spinner-border text-primary flex-shrink-0" aria-hidden="true" />
+          <span>{savingText}</span>
+        </Modal.Body>
+      </Modal>
     </div>
   );
 };
